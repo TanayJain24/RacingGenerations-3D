@@ -273,7 +273,7 @@
     <button class="icon" id="raceStop" title="stop and close (Esc)">✕ close</button></div>
   <div id="raceStage">
     <div id="raceFrameWrap">
-      <iframe id="raceFrame" title="TORCS race"></iframe>
+      <iframe id="raceFrame" title="TORCS race" tabindex="-1"></iframe>
       <div id="raceCatch"></div>
       <div class="rhud" id="rhudL"></div>
       <div class="rhud" id="rhudR"></div>
@@ -2084,7 +2084,18 @@ window.addEventListener("keyup", e => {
   if (!RACE.open) return;
   if (KEYMAP[e.code]) { e.preventDefault(); RACE.keys.delete(KEYMAP[e.code]); sendRaceInput(true); }
 }, true);
-window.addEventListener("blur", () => { RACE.keys.clear(); sendRaceInput(true); });
+window.addEventListener("blur", () => {
+  RACE.keys.clear(); sendRaceInput(true);
+  // The noVNC view (an iframe) grabs keyboard focus when it loads or is clicked; while racing,
+  // take it back so the arrow keys keep driving the car.
+  if (RACE.open) setTimeout(reclaimRaceFocus, 0);
+});
+function reclaimRaceFocus() {
+  const a = document.activeElement;
+  if (RACE.open && (!a || a.tagName === "IFRAME" || a === document.body)) $("raceBox").focus();
+}
+setInterval(reclaimRaceFocus, 300);
+$("raceFrame").addEventListener("load", () => setTimeout(reclaimRaceFocus, 50));
 
 function openRace(cmd) {
   RACE.open = true; RACE.keys.clear();
