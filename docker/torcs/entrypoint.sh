@@ -40,7 +40,8 @@ case "$MODE" in
     export GUI_W="${GUI_W:-1280}" GUI_H="${GUI_H:-720}" DISPLAY=:1
     Xvfb :1 -screen 0 "${GUI_W}x${GUI_H}x24" +extension GLX -nolisten tcp > /tmp/xvfb.log 2>&1 &
     for _ in $(seq 50); do [ -e /tmp/.X11-unix/X1 ] && break; sleep 0.1; done
-    x11vnc -display :1 -forever -shared -nopw -quiet > /tmp/x11vnc.log 2>&1 &
+    # -wait/-defer 5 ms (default 20): poll and send screen changes sooner = less video lag
+    x11vnc -display :1 -forever -shared -nopw -quiet -wait 5 -defer 5 -nonap > /tmp/x11vnc.log 2>&1 &
     websockify --web /usr/share/novnc 6080 localhost:5900 > /tmp/novnc.log 2>&1 &
     if [ "${GUI_AUTOSTART:-1}" = 1 ]; then /gui_race.sh > /tmp/gui_race.log 2>&1 & fi
     trap 'exit 0' TERM INT

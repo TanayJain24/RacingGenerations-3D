@@ -62,7 +62,9 @@ class Viewer3D:
 
     @property
     def url(self) -> str:
-        url = f"http://localhost:{self.port_web}/vnc.html?autoconnect=true&resize=scale&reconnect=true"
+        # quality/compression: local stream, so favour speed (light JPEG, no zlib work)
+        url = (f"http://localhost:{self.port_web}/vnc.html?autoconnect=true&resize=scale&reconnect=true"
+               "&quality=6&compression=0")
         return url + ("&view_only=true" if self.view_only else "")
 
     # ------------------------------------------------------------------ container

@@ -119,7 +119,8 @@ class Watch3D:
 
     def __init__(self, name: str = "evo-torcs-gui", port_web: int = 6080, port_udp: int = 3501):
         from simulation.viewer import Viewer3D
-        self.viewer = Viewer3D(port_udp=port_udp, port_web=port_web, name=name)
+        # 1024x576: ~36% fewer pixels than 720p for the software renderer = higher frame rate
+        self.viewer = Viewer3D(port_udp=port_udp, port_web=port_web, name=name, width=1024, height=576)
         self.state: dict = {"state": "idle"}
         self.run_lock = threading.Lock()
         self.token: dict | None = None

@@ -81,6 +81,10 @@ mode = f'''<section name="Display Mode">
       <attnum name="fovy-{head}-{cam}" val="40"/>
     </section>
   </section>'''
+# Performance (software rendering): no smoke or skid marks, simple wheels, shorter view distances.
+for name, val in (("smoke value", "0"), ("skid value", "0"), ("Level Factor", "0.7"), ("Map Factor", "0.7")):
+    xml = re.sub(r'(<attnum name="%s" val=")[^"]*' % re.escape(name), r"\g<1>" + val, xml)
+xml = re.sub(r'(<attstr name="wheel rendering" val=")[^"]*', r"\g<1>simple", xml)
 i = xml.find('<section name="Display Mode">')
 xml = (xml[:i] if i >= 0 else xml.replace('</params>', '')) + mode + '\n\n</params>\n'
 open(path, "w").write(xml)

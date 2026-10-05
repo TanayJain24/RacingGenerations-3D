@@ -273,7 +273,7 @@
     <button class="icon" id="raceStop" title="stop and close (Esc)">✕ close</button></div>
   <div id="raceStage">
     <div id="raceFrameWrap">
-      <iframe id="raceFrame" title="TORCS race" tabindex="-1"></iframe>
+      <iframe id="raceFrame" title="TORCS race" tabindex="-1" inert></iframe>
       <div id="raceCatch"></div>
       <div class="rhud" id="rhudL"></div>
       <div class="rhud" id="rhudR"></div>
@@ -338,7 +338,7 @@
           <button class="icon" id="v3dSize" title="bigger / smaller">⤢</button>
           <button class="icon" id="v3dStop" title="stop the 3D race">■</button>
           <button class="icon" id="v3dClose" title="hide (the race keeps running)">✕</button></div>
-        <iframe id="v3dFrame" title="TORCS 3D view" allow="fullscreen"></iframe>
+        <iframe id="v3dFrame" title="TORCS 3D view" allow="fullscreen" tabindex="-1" inert></iframe>
       </div>
     </div>
 
@@ -2067,7 +2067,7 @@ function sendRaceInput(force) {
   const i = raceInput(), key = JSON.stringify(i), now = performance.now();
   if (!force && key === RACE.last && now - RACE.lastSent < 45) return;
   RACE.last = key; RACE.lastSent = now;
-  fetch("/api/drive", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+  fetch("/api/drive", { method: "POST", headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ ...i, seq: ++RACE.seq, sid: RACE.sid, t: Date.now() }) }).catch(() => {});
 }
 setInterval(() => sendRaceInput(false), 50);                 // heartbeat (~20/s) + gamepad polling
