@@ -27,6 +27,7 @@ from evolution.algorithms import GeneticAlgorithm, f32
 from evolution.crossover import uniform_crossover
 from evolution.mutation import gaussian_mutation
 from evolution.population import CROSSOVER, ELITE, MUTANT, RANDOM
+from simulation.race import n_outputs_for
 
 FINISHED_STATUS = 4      # simulation.environment.FINISHED
 HUE_DRIFT = 4.0          # std-dev (degrees) of a child's hue drift away from its parent's
@@ -50,7 +51,7 @@ class MapElites(GeneticAlgorithm):
         # deliberately skip GeneticAlgorithm.__init__ (it would build a GA population)
         super(GeneticAlgorithm, self).__init__(cfg, n_inputs, rng, seed)
         me = cfg.map_elites
-        self.layout = NetworkLayout(n_inputs, tuple(cfg.network.hidden), 3)
+        self.layout = NetworkLayout(n_inputs, tuple(cfg.network.hidden), n_outputs_for(cfg))
         self.bins = (int(me.bins[0]), int(me.bins[1]))
         self.speed_range = (float(me.speed_range[0]), float(me.speed_range[1]))
         self.offset_range = (float(me.offset_range[0]), float(me.offset_range[1]))

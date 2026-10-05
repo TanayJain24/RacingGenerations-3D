@@ -73,7 +73,8 @@ def _clean(x):
 
 def input_names(cfg: Config) -> list[str]:
     return ([f"ray {a:+d}°" for a in cfg.sensors.ray_angles_deg]
-            + ["speed along the car", "sideways speed", "angle to the track", "position across the track"])
+            + ["speed along the car", "sideways speed", "angle to the track", "position across the track"]
+            + (["engine rpm", "gear"] if cfg.network.gear_control else []))
 
 
 _track_info: dict[str, dict] = {}
@@ -232,9 +233,7 @@ class Watch3D:
                         after += 0.02
                         if after > 3.0:                   # keep the camera on it a moment
                             break
-                    act = to_action(out, client.gear, s)
-                    client.gear = act.gear
-                    client.send(act)
+                    client.send(to_action(out, client, s))
                     if mine():
                         t = float(s["curLapTime"]) + sum(run.lap_times)
                         self.state = {**self.state, "state": "racing", "note": None,

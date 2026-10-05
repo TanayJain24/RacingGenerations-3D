@@ -26,7 +26,7 @@ import traceback
 import numpy as np
 
 from simulation.client import Action, TorcsClient
-from simulation.race import DT, RACING, TIMEOUT, CarRun, to_action
+from simulation.race import DT, RACING, TIMEOUT, CarRun, n_outputs_for, to_action
 from simulation.race_config import race_xml
 
 PORT = int(os.environ.get("RACER_PORT", 7000))
@@ -128,7 +128,7 @@ class Racer:
             t_conn = time.perf_counter() - t0
             runs = [CarRun(cfg, task.track_length) for _ in range(n)]
             brains = [task.policy.subset([d]) for d in range(n)]
-            actions = np.zeros((n, 3))
+            actions = np.zeros((n, n_outputs_for(cfg)))
             ticks, last_snap, answered = 0, 0.0, 0
             wall0 = time.perf_counter()
             # TORCS asks the cars in *race-position* order, which changes when cars overtake each
@@ -160,9 +160,7 @@ class Racer:
                         c.send(NEUTRAL)
                         continue
                     out = brains[d].act(obs[None, :])[0]
-                    act = to_action(out, c.gear, s)
-                    c.gear = act.gear
-                    c.send(act)
+                    c.send(to_action(out, c, s))
                     actions[d] = out
                     run.record(s, out)
                 if ended or not any(r.active for r in runs):

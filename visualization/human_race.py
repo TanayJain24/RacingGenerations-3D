@@ -299,9 +299,7 @@ class HumanRace:
                     if run.active:
                         run.record(s, out)
                         gaps[k].add(run.progress, ticks * DT)
-                        act = to_action(out, c.gear, s)
-                        c.gear = act.gear
-                        c.send(act)
+                        c.send(to_action(out, c, s))
                     else:
                         c.send(NEUTRAL)
             # end: human finished and every AI is done (or 20 s after the human finished)

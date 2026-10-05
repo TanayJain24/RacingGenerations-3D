@@ -124,7 +124,7 @@ class LayeredPolicy:
         return len(self.genomes)
 
     def outputs(self, obs: np.ndarray) -> np.ndarray:
-        out = np.zeros((self.n, 3))
+        out = np.zeros((self.n, self.genomes[0].sizes[-1] if self.genomes else 3))
         for idx, ws, bs in self._groups:
             h = obs[idx]
             for w, b in zip(ws, bs):

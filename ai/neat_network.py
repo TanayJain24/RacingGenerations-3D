@@ -24,7 +24,7 @@ import numpy as np
 
 from ai.driver import outputs_to_actions
 
-OUTPUT_LABELS = ["steer", "throttle", "brake"]
+OUTPUT_LABELS = ["steer", "throttle", "brake", "gear shift"]
 N_OUT = 3
 
 
@@ -36,8 +36,9 @@ def empty_nets() -> dict[str, np.ndarray]:
 class NEATPolicy:
     kind = "neat"
 
-    def __init__(self, n_inputs: int, nets: dict[str, np.ndarray]):
+    def __init__(self, n_inputs: int, nets: dict[str, np.ndarray], n_out: int = N_OUT):
         self.n_inputs = int(n_inputs)
+        self.n_out = int(n_out)
         self.nets = {
             "hidden": np.asarray(nets["hidden"], np.int32),
             "count": np.asarray(nets["count"], np.int32),
@@ -56,7 +57,7 @@ class NEATPolicy:
     @property
     def n_fixed(self) -> int:
         """Slots before the hidden nodes: inputs + bias + outputs."""
-        return self.n_inputs + 1 + N_OUT
+        return self.n_inputs + 1 + self.n_out
 
     def _compile(self) -> None:
         P, nets = self.n, self.nets
@@ -104,9 +105,9 @@ class NEATPolicy:
         return a
 
     def outputs(self, obs: np.ndarray) -> np.ndarray:
-        """(P, n_inputs) -> (P, 3) raw tanh outputs."""
+        """(P, n_inputs) -> (P, n_out) raw tanh outputs."""
         ni = self.n_inputs
-        return self._forward(obs)[:, ni + 1:ni + 1 + N_OUT]
+        return self._forward(obs)[:, ni + 1:ni + 1 + self.n_out]
 
     def act(self, obs: np.ndarray) -> np.ndarray:
         return outputs_to_actions(self.outputs(obs))
@@ -127,7 +128,7 @@ class NEATPolicy:
         else:
             edges = np.zeros(0, np.int64)
         return NEATPolicy(self.n_inputs, {"hidden": n["hidden"][idx], "count": n["count"][idx],
-                                          "src": n["src"][edges], "dst": n["dst"][edges], "w": n["w"][edges]})
+                                          "src": n["src"][edges], "dst": n["dst"][edges], "w": n["w"][edges]}, self.n_out)
 
     def to_arrays(self) -> dict[str, np.ndarray]:
         return {k: v.copy() for k, v in self.nets.items()}
@@ -150,7 +151,7 @@ class NEATPolicy:
             for s in range(nf, nf + h):
                 if depth[s] == col:
                     add(s, col, "hidden", "")
-        for k in range(N_OUT):
+        for k in range(self.n_out):
             add(ni + 1 + k, out_col, "output", OUTPUT_LABELS[k])
         edges = [[slot_to_node[int(a)], slot_to_node[int(b)], round(float(x), 3)] for a, b, x in zip(src, dst, w)]
         return {"kind": self.kind, "nodes": nodes, "edges": edges}

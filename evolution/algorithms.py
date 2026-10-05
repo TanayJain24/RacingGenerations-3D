@@ -24,6 +24,7 @@ from ai.neural_network import NetworkLayout
 from ai.policy import MLPPolicy
 from config import Config
 from evolution.population import ELITE, RANDOM, next_generation_with_lineage
+from simulation.race import n_outputs_for
 
 ALGORITHMS = {
     "ga": "Genetic algorithm · fixed network, elitism + tournament selection + crossover + mutation",
@@ -97,7 +98,7 @@ class GeneticAlgorithm(Algorithm):
 
     def __init__(self, cfg, n_inputs, rng, seed=None):
         super().__init__(cfg, n_inputs, rng, seed)
-        self.layout = NetworkLayout(n_inputs, tuple(cfg.network.hidden), 3)
+        self.layout = NetworkLayout(n_inputs, tuple(cfg.network.hidden), n_outputs_for(cfg))
         n = cfg.evolution.population
         self.genomes = f32(self.layout.random_genomes(n, rng))
         self._hue_rng = np.random.default_rng(None if seed is None else seed + 1)

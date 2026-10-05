@@ -2,18 +2,53 @@ import numpy as np
 
 from config import Config
 from evolution.population import fitness_components
-from simulation.client import DOWNSHIFT_RPM, UPSHIFT_RPM, auto_gear
-from simulation.race import FINISHED, CarRun, Outcome
-
-RATIOS = {1: 3.0, 2: 1.9, 3: 1.4, 4: 1.1, 5: 0.9, 6: 0.77}
+from simulation.client import TorcsClient, auto_gear
+from simulation.race import FINISHED, SHIFT_COOLDOWN, CarRun, Outcome, encode_obs, n_inputs_for, n_outputs_for, to_action
 
 
-def test_gearbox_upshifts_near_limiter_and_has_hysteresis():
-    assert auto_gear(1, 8900, 80) == 1 and auto_gear(1, 9100, 80) == 2
-    for g in range(1, 6):                       # rpm right after an upshift stays above the downshift point
-        assert UPSHIFT_RPM * RATIOS[g + 1] / RATIOS[g] > DOWNSHIFT_RPM[g + 1]
-        assert DOWNSHIFT_RPM[g + 1] * RATIOS[g] / RATIOS[g + 1] < 9152   # downshift never over-revs
-    assert auto_gear(3, 6000, 100) == 2 and auto_gear(3, 7000, 100) == 3
+def _sensors(rpm=5000.0, gear=2):
+    return {"track": np.full(19, 50.0), "speedX": 100.0, "speedY": 0.0, "angle": 0.0, "trackPos": 0.0,
+            "rpm": rpm, "gear": float(gear)}
+
+
+def test_brain_shifts_gears_with_cooldown():
+    c = TorcsClient(port=0)
+    c.gear = 2
+    up = np.array([0.0, 1.0, 0.0, 0.9])
+    assert to_action(up, c, _sensors()).gear == 3
+    for _ in range(SHIFT_COOLDOWN):                     # holding the lever does not skip gears
+        assert to_action(up, c, _sensors()).gear == 3
+    assert to_action(up, c, _sensors()).gear == 4
+    hold = np.array([0.0, 1.0, 0.0, 0.2])
+    c.shift_wait = 0
+    assert to_action(hold, c, _sensors()).gear == 4
+    c.gear = 1
+    assert to_action(np.array([0.0, 1.0, 0.0, -0.9]), c, _sensors()).gear == 1   # never below 1st
+    c.gear, c.shift_wait = 6, 0
+    assert to_action(up, c, _sensors()).gear == 6                                 # nor above 6th
+
+
+def test_three_outputs_use_automatic_gearbox():
+    c = TorcsClient(port=0)
+    c.gear = 2
+    assert to_action(np.array([0.0, 1.0, 0.0]), c, _sensors(rpm=8600)).gear == 3 == auto_gear(2, 8600, 100)
+
+
+def test_gear_control_adds_inputs_and_output():
+    cfg = Config()
+    assert cfg.network.gear_control
+    assert n_inputs_for(cfg) == 25 and n_outputs_for(cfg) == 4
+    obs = encode_obs(_sensors(rpm=7000, gear=3), cfg)
+    assert len(obs) == 25 and np.isclose(obs[-2], 0.7) and np.isclose(obs[-1], 0.5)
+    cfg.network.gear_control = False
+    assert n_inputs_for(cfg) == 23 and n_outputs_for(cfg) == 3 and len(encode_obs(_sensors(), cfg)) == 23
+
+
+def test_runs_saved_before_gear_control_keep_automatic_gearbox():
+    old = Config().to_dict()
+    del old["network"]["gear_control"]
+    assert Config.from_dict(old).network.gear_control is False
+    assert Config.from_dict(Config().to_dict()).network.gear_control is True
 
 
 def _outcome(cfg, times_per_car):

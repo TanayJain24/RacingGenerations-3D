@@ -1181,7 +1181,7 @@ function updateInspector(force) {
 
   const nr = track.rayAngles.length;
   $("inputs").innerHTML = car.inputs.map((v, k) => {
-    const signed = k > nr;
+    const signed = k > nr && k <= nr + 3;
     return meterRow(inputLabel(k), v, signed ? -1 : 0, 1, inputUnit(k, v),
       signed ? "var(--accent-2)" : k < nr ? `hsl(${Math.round(Math.min(1, v) * 130)} 80% 55%)` : "var(--accent-2)");
   }).join("");
@@ -1191,6 +1191,7 @@ function updateInspector(force) {
     meterRow("steering (← L · R →)", -st, -1, 1, `${car.steeringDeg > 0.5 ? "L " : car.steeringDeg < -0.5 ? "R " : ""}${Math.abs(car.steeringDeg).toFixed(0)}°`, "var(--accent)") +
     meterRow("throttle", th, 0, 1, Math.round(th * 100) + "%", "var(--good)") +
     meterRow("brake", br, 0, 1, Math.round(br * 100) + "%", "var(--bad)") +
+    (car.actions.length > 3 ? gearRows(car, nr) : "") +
     meterRow("→ speed", car.speed / SPEED_MAX, 0, 1, Math.round(car.speed * 3.6) + " km/h", "var(--accent-2)") +
     meterRow("→ race done", car.progress, 0, 1, Math.round(Math.max(0, car.progress) * 100) + "%", "var(--warn)");
   $("decision").innerHTML = decisionText(car);
@@ -1233,6 +1234,8 @@ function inputLabel(k) {
   if (k === nr + 1) return "sideways speed";
   if (k === nr + 2) return "angle to track";
   if (k === nr + 3) return "position across";
+  if (k === nr + 4) return "engine rpm";
+  if (k === nr + 5) return "gear";
   return inputNames[k] || "input " + k;
 }
 function inputUnit(k, v) {
@@ -1243,7 +1246,17 @@ function inputUnit(k, v) {
   if (k === nr + 1) return lr(v * 50, " km/h", 0, "L");
   if (k === nr + 2) return lr(v * 180, "°", 0, "R");
   if (k === nr + 3) return lr(v * track.halfWidth, " m", 1, "L");
+  if (k === nr + 4) return Math.round(v * 10000) + " rpm";
+  if (k === nr + 5) return "gear " + Math.round(v * 6);
   return v.toFixed(2);
+}
+// Brain-controlled gearbox: output 4 is a shift lever (> +0.5 up, < -0.5 down, else hold);
+// the gear it is in is input nr+5 (gear / 6).
+function shiftWord(sh) { return sh > 0.5 ? "shift up ↑" : sh < -0.5 ? "shift down ↓" : "hold gear"; }
+function gearRows(car, nr) {
+  const sh = car.actions[3], g = Math.round((car.inputs[nr + 5] || 0) * 6);
+  return meterRow("gear shift (↓ · hold · ↑)", sh, -1, 1, shiftWord(sh), "var(--warn)") +
+    meterRow("→ gear", g / 6, 0, 1, "gear " + g + " · " + Math.round((car.inputs[nr + 4] || 0) * 10000) + " rpm", "var(--warn)");
 }
 function meterRow(name, v, lo, hi, label, color) {
   v = Math.max(lo, Math.min(hi, v || 0));
@@ -1270,7 +1283,10 @@ function decisionText(car) {
     : th > 0.85 ? "<b>flat out</b> on the throttle" : `on <b>${Math.round(th * 100)}%</b> throttle`;
   const k0 = track.rayAngles.findIndex(a => Math.abs(a) < 1e-6);
   const ahead = k0 >= 0 ? car.inputs[k0] * track.rayLength : null;
-  return `It is ${steer} and ${pedal}.<br><span style="color:var(--muted)">${ahead != null ? `Edge ${ahead.toFixed(0)} m straight ahead · ` : ""}${Math.round(car.speed * 3.6)} km/h · ${Math.abs(car.lateral).toFixed(1)} m ${car.lateral > 0 ? "right" : "left"} of centre · ${Math.round(car.progressM)} m raced</span>`;
+  const nr = track.rayAngles.length;
+  const gear = car.actions.length > 3 ? `, in <b>gear ${Math.round((car.inputs[nr + 5] || 0) * 6)}</b>` +
+    (Math.abs(car.actions[3]) > 0.5 ? ` and wants to <b>${car.actions[3] > 0 ? "shift up" : "shift down"}</b>` : "") : "";
+  return `It is ${steer} and ${pedal}${gear}.<br><span style="color:var(--muted)">${ahead != null ? `Edge ${ahead.toFixed(0)} m straight ahead · ` : ""}${Math.round(car.speed * 3.6)} km/h · ${Math.abs(car.lateral).toFixed(1)} m ${car.lateral > 0 ? "right" : "left"} of centre · ${Math.round(car.progressM)} m raced</span>`;
 }
 function rankOf(i) {
   const f = frame, score = f.finalFitness || f.fitness;
@@ -1338,12 +1354,13 @@ function drawNet(car) {
   });
   x.textAlign = "left";
   const outText = [`${car.actions[0] >= 0 ? "L" : "R"} ${Math.round(Math.abs(car.actions[0]) * 100)}%`,
-    `${Math.round(car.actions[1] * 100)}%`, `${Math.round(car.actions[2] * 100)}%`];
+    `${Math.round(car.actions[1] * 100)}%`, `${Math.round(car.actions[2] * 100)}%`,
+    car.actions.length > 3 ? shiftWord(car.actions[3]) : ""];
   let outNo = 0;
   nodes.forEach((n, k) => {
     if (n.kind !== "output") return;
     const o = outNo++;
-    x.fillStyle = "#c9d3df"; x.fillText(n.label || ["steer", "throttle", "brake"][o], pos[k][0] + 11 * dpr, pos[k][1] - 2 * dpr);
+    x.fillStyle = "#c9d3df"; x.fillText(n.label || ["steer", "throttle", "brake", "gear shift"][o], pos[k][0] + 11 * dpr, pos[k][1] - 2 * dpr);
     x.fillStyle = "#7a8696"; x.fillText(outText[o] || "", pos[k][0] + 11 * dpr, pos[k][1] + 10 * dpr);
   });
   x.textAlign = "center"; x.fillStyle = "#4a5563";

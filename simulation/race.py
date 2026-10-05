@@ -18,22 +18,48 @@ DT = 0.02          # SCR control step: 20 ms of race time
 MAX_STEER = 0.366  # TORCS steering lock (rad); SCR steer is normalised to it
 
 
+SHIFT_THRESHOLD = 0.5   # gear-shift output above +0.5 = shift up, below -0.5 = shift down
+SHIFT_COOLDOWN = 10     # control steps (0.2 s) between shifts, so one decision is one shift
+MAX_RPM = 10000.0
+
+
 def n_inputs_for(cfg: Config) -> int:
-    """19 rangefinders + speed along / across the car + angle to the track + position across it."""
-    return len(cfg.sensors.ray_angles_deg) + 4
+    """19 rangefinders + speed along / across the car + angle to the track + position across it
+    (+ engine rpm and current gear when the brain controls the gearbox)."""
+    return len(cfg.sensors.ray_angles_deg) + 4 + (2 if cfg.network.gear_control else 0)
+
+
+def n_outputs_for(cfg: Config) -> int:
+    """steering, throttle, brake (+ gear shift when the brain controls the gearbox)."""
+    return 4 if cfg.network.gear_control else 3
 
 
 def encode_obs(s: dict, cfg: Config) -> np.ndarray:
     track = np.asarray(s["track"], dtype=float)
     rays = np.where(track < 0, 0.0, np.minimum(track, cfg.sensors.ray_range)) / cfg.sensors.ray_range
-    return np.concatenate([rays, [s["speedX"] / 300.0, s["speedY"] / 50.0,
-                                  s["angle"] / np.pi, float(np.clip(s["trackPos"], -1.5, 1.5))]])
+    extra = [s["speedX"] / 300.0, s["speedY"] / 50.0, s["angle"] / np.pi, float(np.clip(s["trackPos"], -1.5, 1.5))]
+    if cfg.network.gear_control:
+        extra += [s["rpm"] / MAX_RPM, max(s["gear"], 0) / 6.0]
+    return np.concatenate([rays, extra])
 
 
-def to_action(out: np.ndarray, gear: int, s: dict) -> Action:
-    """Network actions (steer -1..1, throttle 0..1, brake 0..1) -> SCR command (+ automatic gearbox)."""
-    return Action(steer=float(out[0]), accel=float(out[1]), brake=float(out[2]),
-                  gear=auto_gear(gear, s["rpm"], s["speedX"]))
+def to_action(out: np.ndarray, client, s: dict) -> Action:
+    """Network actions (steer -1..1, throttle 0..1, brake 0..1[, gear shift -1..1]) -> SCR command.
+
+    With 3 outputs the automatic gearbox picks the gear; with 4 the brain shifts itself. Updates
+    `client.gear` (and the shift cooldown) to the gear sent."""
+    gear = max(client.gear, 1)
+    if len(out) > 3:
+        if client.shift_wait > 0:
+            client.shift_wait -= 1
+        elif out[3] > SHIFT_THRESHOLD and gear < 6:
+            gear, client.shift_wait = gear + 1, SHIFT_COOLDOWN
+        elif out[3] < -SHIFT_THRESHOLD and gear > 1:
+            gear, client.shift_wait = gear - 1, SHIFT_COOLDOWN
+    else:
+        gear = auto_gear(gear, s["rpm"], s["speedX"])
+    client.gear = gear
+    return Action(steer=float(out[0]), accel=float(out[1]), brake=float(out[2]), gear=gear)
 
 
 class CarRun:

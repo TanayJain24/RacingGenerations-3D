@@ -23,8 +23,8 @@ from ai.layered_network import LayeredGenome, LayeredPolicy, _f32
 from evolution.algorithms import Algorithm
 from evolution.population import CROSSOVER, ELITE, MUTANT, RANDOM
 from evolution.selection import rank, tournament
+from simulation.race import n_outputs_for
 
-N_OUT = 3
 
 
 class LayerEvolution(Algorithm):
@@ -35,7 +35,7 @@ class LayerEvolution(Algorithm):
         self._rng = np.random.default_rng(rng.integers(2**63))
         n = cfg.evolution.population
         hidden = tuple(int(h) for h in cfg.layers.initial_hidden)
-        self.population = [LayeredGenome.random(n_inputs, hidden, N_OUT, self._rng) for _ in range(n)]
+        self.population = [LayeredGenome.random(n_inputs, hidden, n_outputs_for(cfg), self._rng) for _ in range(n)]
         self._lineage = {"origin": np.full(n, RANDOM), "parent_a": np.full(n, -1), "parent_b": np.full(n, -1),
                          "hue": self._rng.permutation(np.linspace(0, 360, n, endpoint=False))}
         self.events = Counter()        # structural mutations made when breeding the current population
@@ -135,7 +135,7 @@ class LayerEvolution(Algorithm):
         out, o = [], 0
         for shape, length in zip(d["shapes"], d["lengths"]):
             hidden = [int(h) for h in shape[1:1 + int(shape[0])]]
-            out.append(LayeredGenome.from_flat([self.n_inputs, *hidden, N_OUT], d["weights"][o:o + length]))
+            out.append(LayeredGenome.from_flat([self.n_inputs, *hidden, n_outputs_for(self.cfg)], d["weights"][o:o + length]))
             o += int(length)
         return out
 

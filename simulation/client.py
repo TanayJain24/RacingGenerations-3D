@@ -45,22 +45,13 @@ class Action:
                 f"(steer {self.steer:.4f})(clutch {self.clutch:.4f})(focus 0)(meta {self.meta})").encode()
 
 
-# Shift points for car1-trb1 (the SCR car), from its engine and gearbox data: torque peaks at
-# 8000 rpm and the limiter is at 9152 rpm, while ratios are 3.0 / 1.9 / 1.4 / 1.1 / 0.9 / 0.77. Wheel
-# torque in the current gear stays above the next gear's almost up to the limiter, so upshift at
-# 9000 rpm; downshift as soon as the lower gear would land below ~8800 rpm (keeps the engine in its
-# power band out of corners). Each upshift lands above the next gear's downshift point (hysteresis).
-UPSHIFT_RPM = 9000
-DOWNSHIFT_RPM = {2: 5500, 3: 6400, 4: 6800, 5: 7100, 6: 7400}
-
-
 def auto_gear(gear: int, rpm: float, speed_kmh: float) -> int:
     """Automatic gearbox (the SCR client must shift gears itself)."""
     if gear < 1:
         return 1
-    if rpm > UPSHIFT_RPM and gear < 6:
+    if rpm > 8500 and gear < 6:
         return gear + 1
-    if gear > 1 and rpm < DOWNSHIFT_RPM[gear]:
+    if gear > 1 and rpm < 3500 + 300 * gear and speed_kmh < 30 * gear:
         return gear - 1
     return gear
 
@@ -78,6 +69,7 @@ class TorcsClient:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.settimeout(0.5)
         self.gear = 1
+        self.shift_wait = 0      # control steps until the brain may shift again (gear_control)
 
     def connect(self, wait: float = 60.0) -> None:
         """Send the identification message until the server answers ***identified***."""
@@ -93,6 +85,7 @@ class TorcsClient:
             if b"***identified***" in data:
                 self.sock.settimeout(self.timeout)
                 self.gear = 1
+                self.shift_wait = 0
                 return
         raise TimeoutError(f"TORCS did not answer on {self.host}:{self.port}")
 

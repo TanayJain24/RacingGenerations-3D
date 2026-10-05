@@ -19,7 +19,7 @@ import numpy as np
 from ai.driver import outputs_to_actions
 from ai.neural_network import NetworkLayout
 
-OUTPUT_LABELS = ["steer", "throttle", "brake"]
+OUTPUT_LABELS = ["steer", "throttle", "brake", "gear shift"]
 
 
 class MLPPolicy:

@@ -29,9 +29,10 @@ import math
 
 import numpy as np
 
-from ai.neat_network import N_OUT, NEATPolicy, empty_nets
+from ai.neat_network import NEATPolicy, empty_nets
 from evolution.algorithms import Algorithm
 from evolution.population import CROSSOVER, ELITE, MUTANT, RANDOM
+from simulation.race import n_outputs_for
 
 WEIGHT_LIMIT = 8.0
 GOLDEN_ANGLE = 137.508
@@ -131,8 +132,9 @@ class NEAT(Algorithm):
         super().__init__(cfg, n_inputs, rng, seed)
         self.nc = cfg.neat
         self.bias = n_inputs
-        self.outputs = np.arange(n_inputs + 1, n_inputs + 1 + N_OUT)
-        self.next_node = n_inputs + 1 + N_OUT
+        self.n_out = n_outputs_for(cfg)
+        self.outputs = np.arange(n_inputs + 1, n_inputs + 1 + self.n_out)
+        self.next_node = n_inputs + 1 + self.n_out
         self.innovations: dict[tuple[int, int], int] = {}
         self.splits: dict[int, int] = {}       # innovation of a split connection -> its new node id
         self.next_inn = 0
@@ -387,7 +389,7 @@ class NEAT(Algorithm):
 
     def compile_genome(self, g: Genome) -> tuple[int, np.ndarray, np.ndarray, np.ndarray]:
         """(n_hidden, src slots, dst slots, float32 weights) of the enabled connections."""
-        nf = self.n_inputs + 1 + N_OUT
+        nf = self.n_inputs + 1 + self.n_out
         en = g.en
         src, dst = g.src[en], g.dst[en]
         # hidden nodes in topological order: by longest path from the inputs, then id
@@ -412,13 +414,13 @@ class NEAT(Algorithm):
     def policy_of_genomes(self, genomes: list[Genome]) -> NEATPolicy:
         parts = [self.compile_genome(g) for g in genomes]
         if not parts:
-            return NEATPolicy(self.n_inputs, empty_nets())
+            return NEATPolicy(self.n_inputs, empty_nets(), self.n_out)
         return NEATPolicy(self.n_inputs, {
             "hidden": np.array([p[0] for p in parts], np.int32),
             "count": np.array([len(p[1]) for p in parts], np.int32),
             "src": np.concatenate([p[1] for p in parts]).astype(np.uint16),
             "dst": np.concatenate([p[2] for p in parts]).astype(np.uint16),
-            "w": np.concatenate([p[3] for p in parts]).astype(np.float32)})
+            "w": np.concatenate([p[3] for p in parts]).astype(np.float32)}, self.n_out)
 
     def policy(self) -> NEATPolicy:
         if self._policy is None or self._policy.n != len(self.population):
@@ -434,7 +436,7 @@ class NEAT(Algorithm):
         return self.policy().to_arrays()
 
     def policy_from_snapshot(self, snap) -> NEATPolicy:
-        return NEATPolicy(self.n_inputs, snap)
+        return NEATPolicy(self.n_inputs, snap, self.n_out)
 
     @classmethod
     def pack_snapshots(cls, snaps):

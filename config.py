@@ -28,6 +28,9 @@ class SensorConfig:
 class NetworkConfig:
     hidden: tuple = (16, 16)
     # inputs are derived from SensorConfig; outputs: steering, throttle, brake
+    # gear_control: the brain also sees engine rpm + current gear and has a 4th output, gear shift
+    # (up / hold / down). Off = the hand-written automatic gearbox picks the gear.
+    gear_control: bool = True
 
 
 @dataclass
@@ -156,4 +159,6 @@ class Config:
             for k, v in values.items():
                 if hasattr(target, k):
                     setattr(target, k, tuple(v) if isinstance(v, list) else v)
+        if "gear_control" not in d.get("network", {"gear_control": True}):
+            c.network.gear_control = False       # runs saved before the option drove an automatic gearbox
         return c
