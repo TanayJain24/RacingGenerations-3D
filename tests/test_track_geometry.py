@@ -81,3 +81,13 @@ def test_known_lengths_match_torcs():
                 "wheel-1": 4328.53, "dirt-6": 3147.29, "e-track-5": 1621.58, "g-track-3": 2842.82}
     for name, d in measured.items():
         assert 0 <= load_track(name).length - d < 0.5, name
+
+
+def test_elevation_profiles_are_plausible_and_closed():
+    alpine = load_track("alpine-1")
+    assert alpine.elevation.shape == (len(alpine.center),)
+    assert 100 < alpine.elevation.max() - alpine.elevation.min() < 200      # a mountain road
+    assert abs(alpine.height_at(0.0) - alpine.height_at(alpine.length)) < 1e-6   # loop closes
+    flat = load_track("michigan")
+    assert np.ptp(flat.elevation) < 0.5
+    np.testing.assert_allclose(alpine.height_at([10.0, 20.0]), np.interp([10, 20], np.arange(len(alpine.elevation)) * alpine.length / len(alpine.elevation), alpine.elevation), atol=0.5)

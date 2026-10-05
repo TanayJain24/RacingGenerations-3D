@@ -102,6 +102,33 @@ def _segments(main: ET.Element) -> list[tuple[str, float, float, float, int]]:
     return out
 
 
+def _elevation_profile(main: ET.Element, segs) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per-segment (start z, end z, start banking, end banking) following track4's rules.
+
+    z start defaults to the previous segment's end; z end is given directly ("z end") or from
+    the grade (in %, carried over from the previous segment): z_end = z_start + grade * length.
+    Banking (radians, positive = left side higher) is linear across a segment. Used only for
+    drawing the 3D map, so the spline smoothing TORCS applies on top is approximated linearly.
+    """
+    sec = main.find("section[@name='Track Segments']")
+    if sec is None:
+        sec = main.find("section[@name='segments']")
+    lengths = [a if t == "str" else (r + re_) / 2.0 * a for t, a, r, re_, _ in segs]
+    zs_, ze_, bs_, be_ = [], [], [], []
+    z, grade, bank = 0.0, 0.0, 0.0
+    for elem, length in zip(sec.findall("section"), lengths):
+        z0 = _num(elem, "z start", z)
+        grade = _num(elem, "grade", grade)                 # carried over when not given
+        z1 = _num(elem, "z end", None)
+        if z1 is None:
+            z1 = z0 + grade * length
+        b0 = _num(elem, "banking start", bank)
+        b1 = _num(elem, "banking end", b0)
+        zs_.append(z0); ze_.append(z1); bs_.append(b0); be_.append(b1)
+        z, bank = z1, b1
+    return np.array(lengths), np.array([zs_, ze_]).T, np.array([bs_, be_]).T
+
+
 def _build_centre(segs, ds: float = 1.0):
     """Chain the segments analytically; return dense (s, x, y, heading) arrays (heading unwrapped)."""
     pieces = []                                   # (length, start x, y, heading, curvature sign, radius)
@@ -168,6 +195,23 @@ class TorcsTrack:
         normal = np.column_stack([-np.sin(h[:-1]), np.cos(h[:-1])])   # points to the left
         self.left = self.center + normal * self.width / 2
         self.right = self.center - normal * self.width / 2
+        # elevation (m) and banking (rad, + = left side higher) of every centre-line sample
+        try:
+            seg_len, z, bank = _elevation_profile(main, self.segments)
+            starts = np.concatenate([[0.0], np.cumsum(seg_len)])
+            k = np.clip(np.searchsorted(starts, s, side="right") - 1, 0, len(seg_len) - 1)
+            u = np.clip((s - starts[k]) / np.maximum(seg_len[k], 1e-9), 0, 1)
+            elev = z[k, 0] + (z[k, 1] - z[k, 0]) * u
+            elev -= (elev[-1] - elev[0]) * s / length          # close the loop vertically
+            self.closure_height_error = float(abs(z[-1, 1] - z[0, 0]))
+            self._elev = elev
+            self.elevation = elev[:-1]
+            self.banking = (bank[k, 0] + (bank[k, 1] - bank[k, 0]) * u)[:-1]
+        except Exception:                                  # flat fallback
+            self._elev = np.zeros_like(s)
+            self.elevation = np.zeros(len(self.center))
+            self.banking = np.zeros(len(self.center))
+            self.closure_height_error = float("nan")
 
     def _interp(self, dist_from_start):
         d = np.mod(np.asarray(dist_from_start, dtype=float), self.length)
@@ -181,6 +225,11 @@ class TorcsTrack:
         x, y, h = self._interp(dist_from_start)
         off = np.asarray(track_pos, dtype=float) * self.width / 2
         return np.stack([x - off * np.sin(h), y + off * np.cos(h)], axis=-1)
+
+    def height_at(self, dist_from_start) -> np.ndarray:
+        """Track elevation (m) at `distFromStart`."""
+        d = np.mod(np.asarray(dist_from_start, dtype=float), self.length)
+        return np.interp(d, self._s, self._elev)
 
     def heading_at(self, dist_from_start) -> np.ndarray:
         """Track-axis heading (radians, CCW from +x, wrapped to [-pi, pi)). Car heading = this - angle."""
