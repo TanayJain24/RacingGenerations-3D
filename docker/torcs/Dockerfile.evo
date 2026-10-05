@@ -1,0 +1,12 @@
+# TORCS (ghost-car build) + Python 3.12, so the race worker runs *inside* the container and
+# talks to TORCS over localhost UDP (fast), while the Mac only exchanges one message per race
+# plus telemetry snapshots over TCP. The repo is mounted at /work at run time.
+FROM evo-torcs:dev
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
+    && uv python install 3.12 \
+    && uv venv /opt/venv --python 3.12 \
+    && uv pip install --python /opt/venv/bin/python numpy
+ENV PATH=/opt/venv/bin:$PATH PYTHONPATH=/work
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh

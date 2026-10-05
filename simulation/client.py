@@ -62,7 +62,7 @@ class TorcsClient:
     port: int = 3001
     driver_id: str = "SCR"
     angles: tuple = DEFAULT_ANGLES
-    timeout: float = 5.0
+    timeout: float = 60.0      # TORCS waits for us (lock-step), so allow long gaps
     sock: socket.socket = field(init=False, repr=False)
 
     def __post_init__(self):

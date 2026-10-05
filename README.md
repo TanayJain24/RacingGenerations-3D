@@ -55,11 +55,19 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 # 4. throughput benchmark
 .venv/bin/python -m scripts.benchmark --containers 6 --laps-each 8
 
-# 5. watch in 3D: GUI container, then open http://localhost:6080/vnc.html
-docker run -d --name evo-torcs-gui -p 6080:6080 -p 3501:3001/udp -v "$PWD/shared/torcs-0:/shared" evo-torcs:dev gui
-#    menu: Race → Quick Race → New Race, then connect a driver to port 3501
-.venv/bin/python -m scripts.drive_demo --port 3501
+# 5. watch in 3D (real time, 1280x720 chase cam) — starts the GUI container, picks the track,
+#    clicks through TORCS's menus and prints the URL:
+#    http://localhost:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true&view_only=true
+.venv/bin/python -m scripts.watch_3d --track forza          # several: --track g-track-1 forza a-speedway
+.venv/bin/python -m scripts.watch_3d --stop                 # remove the GUI container
 ```
+
+From Python, any driver: `from simulation.viewer import watch; watch(lambda s, c: my_action(s), track="forza")`
+(`drive_step(sensors, client) -> Action`; returns lap times, distance, ...). `Viewer3D` gives the
+lower-level steps: `start()`, `race(track, laps) -> udp_port`, `screenshot(path)`, `stop()`.
+Each race restarts TORCS (its in-place restart segfaults); `docker/torcs/gui_race.sh` does that and
+clicks Race → Quick Race → New Race until the SCR server listens (~5-7 s). The browser tab stays
+connected across races.
 
 ## Porting notes (what it took to build TORCS on Apple Silicon)
 

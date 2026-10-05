@@ -32,8 +32,13 @@ def write_race(k: int, track: str, laps: int = 1, drivers: int = 1) -> None:
     (shared_dir(k) / "race.xml").write_text(race_xml(track, laps, drivers))
 
 
-def start(n: int, track: str = "g-track-1", laps: int = 1, drivers: int = 1, first: int = 0) -> list[int]:
-    """Start containers first .. first+n-1 (use different `first` ranges for independent pools)."""
+def start(n: int, track: str = "g-track-1", laps: int = 1, drivers: int = 1, first: int = 0,
+          image: str = IMAGE, ghost: bool = False) -> list[int]:
+    """Start containers first .. first+n-1 (use different `first` ranges for independent pools).
+
+    ghost=True (needs the evo-torcs:ghost image): no car-car collisions and every car starts
+    on the same spot, so `drivers` cars race the same race on top of each other.
+    """
     ports = []
     for k in range(first, first + n):
         write_race(k, track, laps, drivers)
@@ -41,8 +46,9 @@ def start(n: int, track: str = "g-track-1", laps: int = 1, drivers: int = 1, fir
         publish = []
         for d in range(10):
             publish += ["-p", f"{base_port(k) + d}:{3001 + d}/udp"]
-        subprocess.run(["docker", "run", "-d", "--name", container_name(k), *publish,
-                        "-v", f"{shared_dir(k)}:/shared", IMAGE, "headless"], check=True, capture_output=True)
+        env = ["-e", "TORCS_GHOST_CARS=1"] if ghost else []
+        subprocess.run(["docker", "run", "-d", "--name", container_name(k), *publish, *env,
+                        "-v", f"{shared_dir(k)}:/shared", image, "headless"], check=True, capture_output=True)
         ports.append(base_port(k))
     return ports
 

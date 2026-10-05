@@ -1,32 +1,27 @@
 """Central configuration. Every tunable number in the project lives here.
 
-The UI edits a copy of these dataclasses at runtime; experiments build their own
-copies with `dataclasses.replace`.
+Ported from racecar-simulator; the simulator-specific parts (physics, sensors, tracks) are
+replaced by TORCS settings. The UI edits a live copy; experiments use `dataclasses.replace`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass
-class PhysicsConfig:
-    dt: float = 1 / 15                 # highway-env racetrack simulation_frequency = 15 Hz
-    max_steering: float = 0.785398     # rad, highway-env ContinuousAction STEERING_RANGE (pi/4)
-    max_acceleration: float = 5.0      # m/s^2, highway-env ContinuousAction ACCELERATION_RANGE
-    max_braking: float = 8.0           # m/s^2
-    max_speed: float = 30.0            # m/s (highway-env Vehicle.MAX_SPEED is 40)
-    drag: float = 0.02                 # 1/s, linear rolling resistance so coasting slows down
-    # Grip limit (m/s^2). highway-env's kinematic bicycle model has infinite grip, which
-    # means braking is never needed. Capping lateral acceleration makes cars run wide
-    # when they enter a corner too fast. Set to None for the exact highway-env model.
-    max_lateral_accel: float | None = 9.0
+class TorcsConfig:
+    image: str = "evo-torcs:evo"     # docker image: TORCS 1.3.7 + SCR + ghost-car patch + Python race worker
+    containers: int = 6              # TORCS processes running races in parallel
+    cars_per_race: int = 10          # ghost cars driven together in one race (SCR allows up to 10)
+    ghost_cars: bool = True          # no car-car collisions, everyone starts on the same spot
+    first_container: int = 0        # container index range (lets several pools coexist)
 
 
 @dataclass
 class SensorConfig:
-    ray_angles_deg: tuple = (-90, -50, -25, -10, 0, 10, 25, 50, 90)
-    ray_length: float = 50.0
-    lookahead: tuple = (8.0, 20.0, 40.0)   # m ahead on the centre line, for curvature preview
+    # SCR track-edge rangefinders, degrees relative to the car's heading (max 200 m each)
+    ray_angles_deg: tuple = (-90, -75, -60, -45, -30, -20, -15, -10, -5, 0, 5, 10, 15, 20, 30, 45, 60, 75, 90)
+    ray_range: float = 200.0
 
 
 @dataclass
@@ -62,22 +57,18 @@ class EvolutionConfig:
 
 @dataclass
 class RaceConfig:
-    track: str = "racetrack"
-    track_seed: int = 0            # only used by the "random" track
+    track: str = "g-track-1"
+    # "fixed": always `track`; "rotate": a different training track every generation
+    track_mode: str = "fixed"
+    training_tracks: tuple = ("g-track-1", "g-track-2", "e-track-1", "e-track-3", "aalborg", "alpine-1",
+                              "ruudskogen", "street-1", "wheel-1", "forza")
+    heldout_tracks: tuple = ("g-track-3", "e-track-2", "e-track-4", "brondehach", "corkscrew", "spring")
     laps: int = 1
-    max_time: float = 60.0         # seconds of simulated time per generation
-    stuck_time: float = 3.0        # must gain `stuck_distance` metres within this window
-    stuck_distance: float = 4.0
-    wrong_way_distance: float = 8.0
-    offtrack_margin: float = 0.0   # metres of tolerance beyond the edge (car centre)
-    start_jitter: float = 0.0      # random lateral start offset (m) for robustness training
-    # Which track(s) each generation races on:
-    #   "fixed"  - always `track`
-    #   "random" - `tracks_per_gen` brand-new procedurally generated tracks every generation
-    #   "poet"   - a curriculum of generated tracks that gets harder as the drivers improve
-    track_mode: str = "random"
-    tracks_per_gen: int = 1
-    random_difficulty: float = 0.4   # 0 = gentle, 1 = tight & twisty (random mode)
+    max_time: float = 150.0        # seconds of race time per car
+    stuck_time: float = 5.0        # must gain `stuck_distance` metres within this window
+    stuck_distance: float = 10.0
+    wrong_way_angle: float = 1.7   # |angle to the track axis| (rad) that counts as turned around
+    offtrack_margin: float = 0.0   # |trackPos| beyond 1 + margin = left the track
 
 
 @dataclass
@@ -85,8 +76,8 @@ class MapElitesConfig:
     # Behaviour space: average speed (m/s) x average distance from the centre line
     # (fraction of the half-width; 0 = hugs the centre, 1 = rides the edges)
     bins: tuple = (12, 8)
-    speed_range: tuple = (0.0, 16.0)
-    offset_range: tuple = (0.0, 0.8)
+    speed_range: tuple = (0.0, 50.0)
+    offset_range: tuple = (0.0, 1.0)
     random_init: int = 100         # size of the first, fully random batch
 
 
@@ -128,24 +119,8 @@ class LayersConfig:
 
 
 @dataclass
-class PoetConfig:
-    max_active: int = 4            # tracks trained on at once
-    start_difficulty: float = 0.1
-    check_every: int = 5           # generations between curriculum updates
-    solved_completion: float = 0.25  # an active track counts as "solved" at this completion rate
-    mc_low: float = 0.15           # minimal criterion: a new track must be neither impossible ...
-    mc_high: float = 0.95          # ... nor trivial for the current best drivers (best progress)
-    difficulty_step: tuple = (0.05, 0.15)
-    candidates: int = 6
-    eval_top: int = 10
-    # True: each active track is a difficulty level and every generation races a fresh layout
-    # at that difficulty (generalises far better). False: the exact same tracks every generation.
-    fresh_tracks: bool = True
-
-
-@dataclass
 class Config:
-    physics: PhysicsConfig = field(default_factory=PhysicsConfig)
+    torcs: TorcsConfig = field(default_factory=TorcsConfig)
     sensors: SensorConfig = field(default_factory=SensorConfig)
     network: NetworkConfig = field(default_factory=NetworkConfig)
     fitness: FitnessConfig = field(default_factory=FitnessConfig)
@@ -154,7 +129,6 @@ class Config:
     map_elites: MapElitesConfig = field(default_factory=MapElitesConfig)
     neat: NeatConfig = field(default_factory=NeatConfig)
     layers: LayersConfig = field(default_factory=LayersConfig)
-    poet: PoetConfig = field(default_factory=PoetConfig)
 
     def to_dict(self) -> dict:
         return asdict(self)

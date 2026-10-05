@@ -7,7 +7,7 @@ from config import EvolutionConfig, FitnessConfig
 from evolution.crossover import uniform_crossover
 from evolution.mutation import gaussian_mutation
 from evolution.selection import rank, tournament
-from simulation.environment import CRASHED, FINISHED, STUCK, WRONG_WAY, RaceSimulation
+from simulation.race import CRASHED, FINISHED, STUCK, WRONG_WAY
 
 
 # Human-readable description of every fitness term, keyed like FitnessConfig.
@@ -36,7 +36,7 @@ COMPONENT_OF = {"progress": "progress", "lap_bonus": "laps", "time_bonus": "time
                 "brake_penalty": "brake"}
 
 
-def fitness_components(sim: RaceSimulation, f: FitnessConfig) -> dict[str, np.ndarray]:
+def fitness_components(sim, f: FitnessConfig) -> dict[str, np.ndarray]:
     """Each named term of the fitness function (already weighted, penalties negative)."""
     race = sim.cfg.race
     steps = np.maximum(sim.alive_steps, 1)
@@ -55,7 +55,7 @@ def fitness_components(sim: RaceSimulation, f: FitnessConfig) -> dict[str, np.nd
     }
 
 
-def compute_fitness(sim: RaceSimulation, f: FitnessConfig) -> np.ndarray:
+def compute_fitness(sim, f: FitnessConfig) -> np.ndarray:
     return sum(fitness_components(sim, f).values())
 
 
