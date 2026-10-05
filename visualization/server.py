@@ -36,6 +36,7 @@ from evolution.population import COMPONENT_OF, FITNESS_TERMS, ORIGIN_NAMES
 from evolution.trainer import Trainer
 from simulation.race import FINISHED, MAX_STEER, RACING, STATUS_NAMES, CarRun, to_action
 from simulation.track_geometry import TRACK_NAMES, load_track
+from visualization.human_race import HumanRace
 from visualization.live import WAITING, Aborted, Job, LiveEvaluator
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -139,28 +140,36 @@ class Watch3D:
         if self.state.get("state") in ("starting", "racing"):
             self.state = {**self.state, "state": "done", "note": "stopped"}
 
-    def _ensure_container(self) -> None:
+    UDP_SLOTS = 6          # SCR drivers the GUI race can hold (human + 5 AIs): host port_udp .. port_udp+5
+
+    def _ensure_container(self, ghost: bool = True) -> None:
         """Start the GUI container like Viewer3D.start(), but with the same TORCS settings as training.
 
         TORCS_GHOST_CARS=1 matters even for one car: in ghost mode the grid is a single spot in the
         middle of the track, while a normal race puts the car on the (off-centre) pole position, so
         without it the 3D race starts somewhere the drivers never trained from and can drift off the
         line they learned. TORCS_TIMEOUT_US makes the SCR server wait for our action (lock-step)
-        instead of moving on after 0.9 s when the Mac is busy.
+        instead of moving on after 0.9 s when the Mac is busy. "Race the AI" can switch ghost mode
+        off (real grid + contact), which needs a container restart, and uses up to UDP_SLOTS drivers.
         """
         import subprocess
         v = self.viewer
         if v.running():
-            env = subprocess.run(["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", v.name],
-                                 capture_output=True, text=True).stdout
-            if "TORCS_GHOST_CARS=1" in env:
+            info = subprocess.run(["docker", "inspect", "-f",
+                                   "{{range .Config.Env}}{{println .}}{{end}}{{json .HostConfig.PortBindings}}", v.name],
+                                  capture_output=True, text=True).stdout
+            last = f'"{3000 + self.UDP_SLOTS}/udp"'
+            if ("TORCS_GHOST_CARS=1" in info) == ghost and last in info:
                 return
         v.shared.mkdir(parents=True, exist_ok=True)
         subprocess.run(["docker", "rm", "-f", v.name], capture_output=True)
-        subprocess.run(["docker", "run", "-d", "--name", v.name,
-                        "-p", f"{v.port_web}:6080", "-p", f"{v.port_udp}:3001/udp", "-v", f"{v.shared}:/shared",
-                        "-e", "GUI_AUTOSTART=0", "-e", f"GUI_W={v.width}", "-e", f"GUI_H={v.height}",
-                        "-e", "TORCS_GHOST_CARS=1", "-e", "TORCS_TIMEOUT_US=5000000", v.image, "gui"],
+        ports = []
+        for k in range(self.UDP_SLOTS):
+            ports += ["-p", f"{v.port_udp + k}:{3001 + k}/udp"]
+        env = ["-e", "TORCS_GHOST_CARS=1"] if ghost else []
+        subprocess.run(["docker", "run", "-d", "--name", v.name, "-p", f"{v.port_web}:6080", *ports,
+                        "-v", f"{v.shared}:/shared", "-e", "GUI_AUTOSTART=0", "-e", f"GUI_W={v.width}",
+                        "-e", f"GUI_H={v.height}", *env, "-e", "TORCS_TIMEOUT_US=5000000", v.image, "gui"],
                        check=True, capture_output=True)
         self.started_container = True
 
@@ -274,6 +283,11 @@ class Lab:
         self.requests: list = []
         self.message = f"Starting {cfg.torcs.containers} TORCS containers…"
         self.v3d = Watch3D(**(viewer or {}))
+        self.hr = HumanRace(self.v3d)
+        self.hr.on_start, self.hr.on_end = self._race_paused, self._race_resumed
+        self.hr.gen_laps = self._gen_laps
+        self.last_gen_job: Job | None = None
+        self._resume_after_race = None
         self.worker = threading.Thread(target=self._loop, daemon=True)
         self.worker.start()
 
@@ -364,6 +378,8 @@ class Lab:
         self._apply_pace()
         stats = self.trainer.run_generation(on_progress=self._on_progress)
         with self.lock:
+            if self.display is not None and self.display.meta.get("mode") == "train":
+                self.last_gen_job = self.display
             self.gen_version += 1
             lap = f"{stats.best_lap:.2f}s" if math.isfinite(stats.best_lap) else "—"
             self.message = (f"Gen {stats.generation} on {stats.track}: best {stats.best_fitness:,.0f} · "
@@ -476,7 +492,15 @@ class Lab:
                 self.turbo_until = None
                 self._request(self._do_load)
             elif c == "watch3d":
+                self.hr.stop()
                 return self._watch3d(cmd)
+            elif c == "race_ai":
+                return self._race_ai(cmd)
+            elif c == "race_stop":
+                self.hr.stop()
+            elif c == "race_restart":
+                if not self.hr.restart():
+                    return {"ok": False, "error": "no race to restart"}
             elif c == "stop3d":
                 self.v3d.stop()
             else:
@@ -676,6 +700,63 @@ class Lab:
         self.message = f"3D view: {label} on {track} (real time)"
         return {"ok": True, "url": self.v3d.viewer.url}
 
+    # ---- race the AI (a human drives in the TORCS view)
+    def _race_ai(self, cmd: dict) -> dict:
+        """opponents: list of {"kind": "best" | "latest" | "first" | "middle" | "gen", "gen": g}."""
+        t = self.trainer
+        if not t.best_index:
+            return {"ok": False, "error": "finish at least one generation first"}
+        n = len(t.best_index)
+        picks = cmd.get("opponents") or [{"kind": "best"}]
+        opponents, seen = [], set()
+        for p in picks[:5]:
+            kind = p.get("kind", "best")
+            g = {"best": t.best_generation_ever, "latest": n, "first": 1, "middle": max(1, (n + 1) // 2)}.get(
+                kind, p.get("gen"))
+            g = int(np.clip(int(g or n), 1, n))
+            if g in seen:
+                continue
+            seen.add(g)
+            name = {"best": f"best AI (gen {g})", "latest": f"latest gen {g}", "first": "gen 1 (random)",
+                    "middle": f"gen {g}"}.get(kind, f"gen {g}")
+            opponents.append((t.best_policy_of(g), name))
+        track = cmd.get("track") if cmd.get("track") in ALL_TRACKS else t.current_tracks[0]
+        laps = int(np.clip(cmd.get("laps", t.cfg.race.laps), 1, 10))
+        ghost = bool(cmd.get("ghost", True))
+        self.v3d.stop()
+        self.hr.start(opponents, track, laps, ghost, t.cfg, aids=bool(cmd.get("aids", True)))
+        self.message = (f"Race the AI on {track}: you vs " + ", ".join(lab for _, lab in opponents) +
+                        (" (ghosts)" if ghost else " (contact)") + " — training pauses meanwhile")
+        return {"ok": True, "url": self.v3d.viewer.url}
+
+    def _race_paused(self) -> None:
+        with self.lock:
+            self._resume_after_race = (self.running, self.replay.paused if self.replay else None)
+            self.running = False
+            if self.replay is not None:
+                self.replay.paused = True
+        self._apply_pace()
+
+    def _race_resumed(self) -> None:
+        with self.lock:
+            if self._resume_after_race is not None:
+                running, rp_paused = self._resume_after_race
+                self.running = running or self.running
+                if self.replay is not None and rp_paused is not None:
+                    self.replay.paused = rp_paused
+                self._resume_after_race = None
+        self._apply_pace()
+
+    def _gen_laps(self) -> list:
+        job = self.last_gen_job
+        if job is None or job.track != self.hr.state.get("track"):
+            return []
+        with self.lev.lock:
+            laps = job.lap_times()
+        self._gen_laps.__func__.generation = job.meta.get("generation")
+        self._gen_laps.__func__.population = job.n
+        return [min(x) for x in laps if x]
+
     def _apply_config(self, v: dict) -> None:
         cfg = self.trainer.cfg
         ev, race = cfg.evolution, cfg.race
@@ -720,7 +801,7 @@ class Lab:
                 "skipping": self.skip_until is not None,
                 "generation": t.generation, "genVersion": self.gen_version, "selectVersion": self.select_version,
                 "algorithm": t.algorithm.name, "trackMode": t.cfg.race.track_mode,
-                "message": self.message, "booting": self.booting, "viewer": self.v3d.state,
+                "message": self.message, "booting": self.booting, "viewer": self.v3d.state, "race": self.hr.state,
                 "labels": [], "colors": [], "lapTimes": [],
                 "carsPerRace": t.cfg.torcs.cars_per_race, "containers": t.cfg.torcs.containers,
             }
@@ -947,6 +1028,12 @@ def make_handler(lab: Lab):
                 self._send(b"not found", "text/plain", 404)
 
         def do_POST(self):
+            if self.path == "/api/drive":                  # human driver input (Race the AI), ~20/s
+                n = int(self.headers.get("Content-Length", 0))
+                try:
+                    return self._json(lab.hr.set_input(json.loads(self.rfile.read(n) or b"{}")))
+                except Exception as e:  # noqa: BLE001
+                    return self._json({"ok": False, "error": str(e)}, 400)
             if self.path != "/api/control":
                 return self._send(b"not found", "text/plain", 404)
             n = int(self.headers.get("Content-Length", 0))

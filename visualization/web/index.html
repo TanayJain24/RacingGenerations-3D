@@ -80,6 +80,39 @@
   #btnWatch3d { height: 46px; padding: 0 14px; font: 600 12px var(--mono); flex: 0 0 auto;
                 background: #2a1d47; border-color: #5b3fa0; color: #d7c6ff; }
   #btnWatch3d:hover { background: #352559; }
+  #btnRaceAI { height: 46px; padding: 0 12px; font: 600 12px var(--mono); flex: 0 0 auto; background: #3a2410; border-color: #a0621f; color: #ffd9a8; }
+  #btnRaceAI:hover { background: #4a2e14; }
+  #btnRaceOpts { height: 46px; padding: 0 8px; font: 11px var(--mono); flex: 0 0 auto; margin-left: -6px; color: #ffd9a8; border-color: #a0621f; background: #2a1a0b; }
+  /* ---- Race the AI */
+  #raceBox { position: fixed; inset: 56px 12px 12px 12px; z-index: 50; background: #05080cf5; border: 1px solid #a0621f; border-radius: 10px;
+             display: none; grid-template-rows: auto 1fr auto; overflow: hidden; box-shadow: 0 20px 60px #000c; }
+  #raceBox.show { display: grid; }
+  #raceBox:fullscreen { inset: 0; border: 0; border-radius: 0; }
+  #raceBar { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 14px; border-bottom: 1px solid #3a2a18; font: 12px var(--mono); color: var(--muted); }
+  #raceBar b { color: #ffb547; letter-spacing: .12em; }
+  #raceBar #raceStatus { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  #raceStage { position: relative; min-height: 0; display: grid; place-items: center; background: #000; }
+  #raceFrameWrap { position: relative; width: 100%; height: 100%; }
+  #raceFrame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  #raceCatch { position: absolute; inset: 0; cursor: none; }      /* keeps focus (and keys) on this page, not in noVNC */
+  .rhud { position: absolute; font: 600 13px var(--mono); color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px #000; pointer-events: none; }
+  #rhudL { left: 92px; top: 14px; line-height: 1.5; }      /* clear of noVNC's side handle */
+  #rhudL .big { font-size: 34px; line-height: 1.05; }
+  #rhudL .mid { font-size: 20px; }
+  #rhudR { right: 16px; top: 14px; text-align: right; line-height: 1.6; }
+  #rhudR .gap { font-size: 22px; }
+  #rhudC { inset: 0; display: grid; place-items: center; font-size: 140px; color: #ffb547; }
+  #rhudB { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 7px 14px; border-top: 1px solid #3a2a18; font: 11px var(--mono); color: #c9d3df; min-height: 30px; }
+  #rhudB .ib { width: 120px; height: 8px; background: #fff2; border-radius: 4px; position: relative; overflow: hidden; }
+  #rhudB .ib b { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+  #raceResults, #raceOpts { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #0b1016f7; border: 1px solid #a0621f;
+                 border-radius: 10px; padding: 18px 22px; min-width: 420px; max-width: 92%; font: 12px/1.6 var(--mono); display: none; pointer-events: auto; }
+  #raceResults.show, #raceOpts.show { display: block; }
+  #raceResults h3, #raceOpts h3 { margin: 0 0 10px; font: 600 14px var(--mono); color: #ffb547; letter-spacing: .1em; }
+  #raceResults table td { padding: 4px 8px; }
+  #raceResults th:nth-child(2), #raceResults td:nth-child(2) { text-align: left; }
+  #raceOpts label { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--text); cursor: pointer; }
+  #raceOpts input[type=number], #raceOpts input[type=text] { width: 90px; font-family: var(--mono); cursor: text; }
   #btnLive { height: 46px; padding: 0 14px; font: 600 12px var(--mono); letter-spacing: .06em; flex: 0 0 auto; }
   #btnLive.isLive { color: var(--good); border-color: #1f5a3a; background: #0f2a1d; }
   #btnLive.goLive { color: #0b1016; background: var(--good); border-color: var(--good); }
@@ -233,6 +266,37 @@
   <span id="modePill" class="pill">—</span>
 </header>
 
+<div id="raceBox" tabindex="-1">
+  <div id="raceBar"><b>🏁 RACE THE AI</b><span id="raceStatus">—</span>
+    <button class="icon" id="raceRestart" title="restart the race (R)">↻ restart</button>
+    <button class="icon" id="raceFull" title="fullscreen (F11-style)">⛶ fullscreen</button>
+    <button class="icon" id="raceStop" title="stop and close (Esc)">✕ close</button></div>
+  <div id="raceStage">
+    <div id="raceFrameWrap">
+      <iframe id="raceFrame" title="TORCS race"></iframe>
+      <div id="raceCatch"></div>
+      <div class="rhud" id="rhudL"></div>
+      <div class="rhud" id="rhudR"></div>
+      <div class="rhud" id="rhudC"></div>
+      <div id="raceResults"></div>
+      <div id="raceOpts">
+        <h3>RACE THE AI · OPTIONS</h3>
+        <div style="color:var(--muted)">Opponents (up to 5):</div>
+        <label><input type="checkbox" data-opp="best" checked> best driver ever</label>
+        <label><input type="checkbox" data-opp="latest"> best of the latest generation</label>
+        <label><input type="checkbox" data-opp="middle"> best of the middle generation</label>
+        <label><input type="checkbox" data-opp="first"> best of generation 1</label>
+        <label>generations <input type="text" id="oppGens" placeholder="e.g. 5, 20"></label>
+        <div style="height:6px"></div>
+        <label><input type="checkbox" id="optGhost" checked> ghosts (no contact, everyone starts on the same spot)</label>
+        <label><input type="checkbox" id="optAids" checked> driver aids (steering lock by speed, traction control, ABS)</label>
+        <label>laps <input type="number" id="optLaps" min="1" max="10" value="1"></label>
+        <div class="row" style="margin-top:12px"><button class="primary grow" id="optGo">🏁 Start race</button><button class="grow" id="optCancel">cancel</button></div>
+      </div>
+    </div>
+  </div>
+  <div id="rhudB"></div>
+</div>
 <main>
   <div id="stage">
     <div id="canvasWrap">
@@ -283,6 +347,8 @@
         <label title="Click a generation to replay all of its cars exactly as they raced">WATCH<br>GEN</label>
         <div class="stripWrap"><div id="strip"></div></div>
         <button id="btnWatch3d" class="watch3d" title="Open TORCS's real 3D game view: the selected car, or the best driver if no car is selected (W)">🎥 Watch in 3D</button>
+        <button id="btnRaceAI" title="Drive a car yourself in TORCS against a ghost of the best AI driver (arrows/WASD or a gamepad)">🏁 Race the best AI</button>
+        <button id="btnRaceOpts" title="more opponents, contact racing, laps, driver aids">options…</button>
         <button id="btnLive" title="Back to live training (L)">● LIVE</button>
       </div>
       <div class="brow">
@@ -633,6 +699,7 @@ function updateHud() {
   else if (f.turbo) { pill.className = "pill turbo"; pill.textContent = f.turboUntil ? `TURBO → GEN ${f.turboUntil}` : "TURBO"; }
   else { pill.className = "pill live"; pill.textContent = "LIVE " + f.speed + "×"; }
   update3d(f.viewer);
+  updateRace(f.race);
 
   if (f.mode === "replay") {
     $("badgeLabel").textContent = f.replayKind === "generation" ? "REPLAY · WHOLE GENERATION"
@@ -1971,6 +2038,145 @@ $("btnWatch3d").onclick = () => {
   if (frame && frame.selected != null) return watch3d({ car: frame.selected });
   return watch3d({ best: true, gen: viewGen || null });
 };
+
+// ================================================================ Race the AI (human driver in TORCS)
+// Keys: ←/→ or A/D steer, ↑/W throttle, ↓/S or Space brake (hold while stopped = reverse), R restart, Esc close.
+// Gamepad (standard mapping): left stick steer, RT throttle, LT brake, A restart.
+const RACE = { open: false, keys: new Set(), seq: 0, sid: Math.random().toString(36).slice(2), last: "", pad: null, frameUrl: "", lastSent: 0 };
+const raceActive = () => RACE.open && frame && frame.race && ["starting", "countdown", "racing"].includes(frame.race.state);
+function raceInput() {
+  const k = RACE.keys;
+  let steer = (k.has("left") ? 1 : 0) - (k.has("right") ? 1 : 0);        // SCR: + = left
+  let throttle = k.has("up") ? 1 : 0, brake = k.has("down") ? 1 : 0, digital = true;
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const gp = pads[0];
+  if (gp) {
+    const x = gp.axes[0] || 0, rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
+    if (Math.abs(x) > 0.08 || rt > 0.05 || lt > 0.05) {
+      digital = false;
+      steer = -Math.sign(x) * Math.max(0, (Math.abs(x) - 0.08) / 0.92);
+      throttle = Math.max(throttle, rt); brake = Math.max(brake, lt);
+    }
+    if (gp.buttons[0] && gp.buttons[0].pressed && !RACE.padA) { RACE.padA = true; post({ cmd: "race_restart" }); }
+    if (gp.buttons[0] && !gp.buttons[0].pressed) RACE.padA = false;
+  }
+  return { steer, throttle, brake, digital };
+}
+function sendRaceInput(force) {
+  if (!RACE.open) return;
+  const i = raceInput(), key = JSON.stringify(i), now = performance.now();
+  if (!force && key === RACE.last && now - RACE.lastSent < 45) return;
+  RACE.last = key; RACE.lastSent = now;
+  fetch("/api/drive", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+                        body: JSON.stringify({ ...i, seq: ++RACE.seq, sid: RACE.sid, t: Date.now() }) }).catch(() => {});
+}
+setInterval(() => sendRaceInput(false), 50);                 // heartbeat (~20/s) + gamepad polling
+const KEYMAP = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up",
+                 ArrowDown: "down", KeyS: "down", Space: "down" };
+window.addEventListener("keydown", e => {
+  if (!RACE.open || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  e.stopImmediatePropagation();                              // the dashboard's own shortcuts are off while racing
+  if (KEYMAP[e.code]) { e.preventDefault(); if (!RACE.keys.has(KEYMAP[e.code])) { RACE.keys.add(KEYMAP[e.code]); sendRaceInput(true); } }
+  else if (e.code === "KeyR") post({ cmd: "race_restart" });
+  else if (e.code === "Escape") closeRace();
+}, true);
+window.addEventListener("keyup", e => {
+  if (!RACE.open) return;
+  if (KEYMAP[e.code]) { e.preventDefault(); RACE.keys.delete(KEYMAP[e.code]); sendRaceInput(true); }
+}, true);
+window.addEventListener("blur", () => { RACE.keys.clear(); sendRaceInput(true); });
+
+function openRace(cmd) {
+  RACE.open = true; RACE.keys.clear();
+  $("raceBox").classList.add("show"); $("raceOpts").classList.remove("show"); $("raceResults").classList.remove("show");
+  $("raceBox").focus();
+  if (cmd) post(cmd);
+}
+function closeRace() {
+  RACE.open = false; RACE.keys.clear();
+  post({ cmd: "race_stop" });
+  $("raceBox").classList.remove("show");
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $("raceFrame").src = "about:blank"; RACE.frameUrl = "";
+}
+function raceOptions() {
+  RACE.open = true;
+  $("raceBox").classList.add("show"); $("raceResults").classList.remove("show"); $("raceOpts").classList.add("show");
+  if (frame && frame.race && frame.race.laps) $("optLaps").value = frame.race.laps;
+  else if (cfg) $("optLaps").value = cfg.race.laps;
+}
+// mousedown, not click: the generation bar re-renders often, which can swallow a click
+$("btnRaceAI").addEventListener("mousedown", e => { if (e.button === 0) openRace({ cmd: "race_ai", opponents: [{ kind: "best" }], ghost: true, aids: true }); });
+$("btnRaceOpts").addEventListener("mousedown", e => { if (e.button === 0) raceOptions(); });
+$("optCancel").onclick = () => { $("raceOpts").classList.remove("show"); if (!raceActive()) closeRace(); };
+$("optGo").onclick = () => {
+  const opps = [...document.querySelectorAll("[data-opp]")].filter(x => x.checked).map(x => ({ kind: x.dataset.opp }));
+  for (const g of $("oppGens").value.split(/[ ,]+/).filter(Boolean)) if (+g) opps.push({ kind: "gen", gen: +g });
+  if (!opps.length) { flash("pick at least one opponent"); return; }
+  openRace({ cmd: "race_ai", opponents: opps.slice(0, 5), ghost: $("optGhost").checked, aids: $("optAids").checked, laps: +$("optLaps").value || 1 });
+};
+$("raceStop").onclick = closeRace;
+$("raceRestart").onclick = () => { $("raceResults").classList.remove("show"); post({ cmd: "race_restart" }); $("raceBox").focus(); };
+$("raceFull").onclick = () => { const b = $("raceBox"); document.fullscreenElement ? document.exitFullscreen() : b.requestFullscreen().catch(() => {}); b.focus(); };
+$("raceCatch").addEventListener("mousedown", e => { e.preventDefault(); $("raceBox").focus(); });
+
+const fmtT = x => x == null ? "—" : x >= 60 ? `${Math.floor(x / 60)}:${(x % 60).toFixed(2).padStart(5, "0")}` : x.toFixed(2) + " s";
+const fmtGap = g => g == null ? "—" : (g > 0 ? "+" : g < 0 ? "−" : "±") + Math.abs(g).toFixed(2);
+function updateRace(r) {
+  if (!RACE.open) return;
+  if (!r || r.state === "idle") { $("raceStatus").textContent = "starting…"; return; }
+  // load noVNC once TORCS is up (it may not answer while the container starts)
+  const want = r.state === "starting" && !RACE.frameUrl ? "" : r.url;
+  if (want && RACE.frameUrl !== want) { RACE.frameUrl = want; $("raceFrame").src = want; }
+  const h = r.hud;
+  const status = { starting: r.note || "starting…", countdown: "get ready…", racing: "racing — " + (r.ghost ? "ghost opponents" : "contact on"),
+                   done: "race over" + (r.note ? " · " + r.note : ""), error: "⚠ " + (r.note || "error") }[r.state] || r.state;
+  $("raceStatus").textContent = `${r.track} · ${r.laps} lap${r.laps > 1 ? "s" : ""} · you vs ${(r.opponents || []).map(o => o.label).join(", ")} — ${status}`;
+  $("rhudC").textContent = r.state === "countdown" ? r.countdown : r.state === "starting" ? "" : "";
+  if (r.state === "countdown" && !RACE.goShown) RACE.goShown = false;
+  if (h) {
+    $("rhudL").innerHTML = `<div class="big">${h.speed} <span style="font-size:14px">km/h</span></div>` +
+      `<div class="mid">gear ${h.gear < 0 ? "R" : h.gear}</div>` +
+      `<div>LAP ${h.lap}/${h.laps} · ${fmtT(h.lapTime)}</div>` +
+      (h.lapTimes.length ? `<div style="color:#46e08a">laps: ${h.lapTimes.map(fmtT).join(" · ")}</div>` : "") +
+      `<div class="mid" style="margin-top:4px">P${h.pos} / ${h.of}</div>`;
+    $("rhudR").innerHTML = h.opponents.map(o => `<div><span style="color:${o.color}">${o.label}</span> ` +
+      `<span class="gap" style="color:${o.gap == null ? "#aaa" : o.gap > 0 ? "#ff7b7b" : "#46e08a"}">${fmtGap(o.gap)}</span>` +
+      `<div style="font-size:11px;color:#c9d3df">${o.status !== "racing" ? o.status + " · " : ""}${o.dist} m${o.lapTimes.length ? " · lap " + fmtT(o.lapTimes[0]) : ""}</div></div>`).join("") +
+      `<div style="font-size:10.5px;color:#aab">gap at the same distance · + = AI ahead</div>`;
+    const a = h.applied || { steer: 0, throttle: 0, brake: 0 };
+    const bar = (v, col, centre) => centre
+      ? `<span class="ib"><b style="left:${50 - Math.max(0, v) * 50}%;width:${Math.abs(v) * 50}%;background:${col}"></b></span>`
+      : `<span class="ib"><b style="left:0;width:${v * 100}%;background:${col}"></b></span>`;
+    $("rhudB").innerHTML = `steer ${bar(a.steer, "#4cc9ff", true)} throttle ${bar(a.throttle, "#46e08a")} brake ${bar(a.brake, "#ff5d5d")}` +
+      `<span style="flex:1"></span><span>input → TORCS: ${h.latency.net == null ? "—" : h.latency.net + " ms net"} + ${h.latency.apply == null ? "—" : h.latency.apply + " ms to next tick"}</span>` +
+      `<span style="color:#8a96a6">←→/AD steer · ↑/W gas · ↓/S/Space brake (hold = reverse) · R restart · Esc close · gamepad OK</span>`;
+  } else { $("rhudL").innerHTML = ""; $("rhudR").innerHTML = ""; $("rhudB").innerHTML = ""; }
+  const res = $("raceResults");
+  if (r.state === "done" && r.results) {
+    const key = JSON.stringify(r.results);
+    if (res.dataset.k !== key) {
+      res.dataset.k = key;
+      const rk = r.results.genRank;
+      res.innerHTML = `<h3>RESULTS</h3><table><thead><tr><th>#</th><th>Driver</th><th>Total</th><th>Best lap</th><th></th></tr></thead><tbody>` +
+        r.results.rows.map((x, i) => `<tr style="${x.you ? "color:#4cc9ff;font-weight:600" : ""}"><td>${x.total == null ? "—" : i + 1}</td>` +
+          `<td><span class="dot" style="background:${x.color}"></span>${x.label}</td><td>${fmtT(x.total)}</td><td>${fmtT(x.best)}</td><td>${x.status}</td></tr>`).join("") +
+        `</tbody></table>` +
+        (rk ? `<div style="margin-top:8px">Among the latest generation${rk.generation ? " (gen " + rk.generation + ")" : ""}: ` +
+          (rk.rank <= rk.of ? `your lap would rank <b style="color:#ffb547">${rk.rank} of the ${rk.of}</b> drivers who finished`
+                            : `slower than all <b style="color:#ffb547">${rk.of}</b> drivers who finished`) +
+          `${rk.population ? " (of " + rk.population + ")" : ""}; its fastest lap: ${fmtT(rk.best)}.</div>` : "") +
+        `<div class="row" style="margin-top:12px"><button class="primary grow" id="resAgain">↻ race again (R)</button><button class="grow" id="resOpts">options…</button><button class="grow" id="resClose">close</button></div>`;
+      $("resAgain").onclick = () => { res.classList.remove("show"); post({ cmd: "race_restart" }); $("raceBox").focus(); };
+      $("resOpts").onclick = () => { res.classList.remove("show"); raceOptions(); };
+      $("resClose").onclick = closeRace;
+    }
+    if (!$("raceOpts").classList.contains("show")) res.classList.add("show");
+  } else if (r.state === "error") {
+    res.innerHTML = `<h3>COULD NOT START</h3><div>${r.note}</div><div class="row" style="margin-top:12px"><button class="grow" id="resClose2">close</button></div>`;
+    res.dataset.k = ""; res.classList.add("show"); $("resClose2").onclick = closeRace;
+  } else res.classList.remove("show");
+}
 
 // ================================================================ controls
 $("btnRun").onclick = () => post({ cmd: "toggle_run" });
