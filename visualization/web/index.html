@@ -77,6 +77,9 @@
   .gtile .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #46e08a33; pointer-events: none; }
   .gtile.sel { border-color: var(--accent); background: #123047; color: #bfe9ff; box-shadow: 0 0 0 1px var(--accent) inset; }
   .gtile:hover .g { color: var(--accent); }
+  #btnWatch3d { height: 46px; padding: 0 14px; font: 600 12px var(--mono); flex: 0 0 auto;
+                background: #2a1d47; border-color: #5b3fa0; color: #d7c6ff; }
+  #btnWatch3d:hover { background: #352559; }
   #btnLive { height: 46px; padding: 0 14px; font: 600 12px var(--mono); letter-spacing: .06em; flex: 0 0 auto; }
   #btnLive.isLive { color: var(--good); border-color: #1f5a3a; background: #0f2a1d; }
   #btnLive.goLive { color: #0b1016; background: var(--good); border-color: var(--good); }
@@ -279,6 +282,7 @@
       <div class="brow">
         <label title="Click a generation to replay all of its cars exactly as they raced">WATCH<br>GEN</label>
         <div class="stripWrap"><div id="strip"></div></div>
+        <button id="btnWatch3d" class="watch3d" title="Open TORCS's real 3D game view: the selected car, or the best driver if no car is selected (W)">🎥 Watch in 3D</button>
         <button id="btnLive" title="Back to live training (L)">● LIVE</button>
       </div>
       <div class="brow">
@@ -1104,7 +1108,8 @@ function updateInspector(force) {
       ${f.selected == null ? '<br><span style="color:var(--accent)">Showing the current leader.</span> Click a car on the track or in the leaderboard to pin it.' : ""}
       ${replay && f.replayKind === "generation" ? '<br><a href="#" id="watchAlone" style="color:var(--accent)">watch this car on its own</a>' : ""}</div>`;
   const ds = $("btnDeselect"); if (ds) ds.onclick = () => selectCar(null);
-  $("btn3dCar").onclick = () => watch3d({ car: i });
+  // (clicks are handled by a mousedown listener below: the inspector is re-rendered several
+  //  times a second, so a plain click can land on a button that has just been replaced)
   const wa = $("watchAlone"); if (wa) wa.onclick = e => { e.preventDefault(); post({ cmd: "watch", kind: "car", gen: f.replayGen, car: car.originalIndex }); };
 
   const nr = track.rayAngles.length;
@@ -1958,6 +1963,14 @@ $("v3dClose").onclick = () => { v3dHidden = true; $("v3dBox").classList.remove("
 $("v3dStop").onclick = () => post({ cmd: "stop3d" });
 $("v3dSize").onclick = () => $("v3dBox").classList.toggle("big");
 $("btn3dBest").onclick = () => watch3d({ best: true, gen: viewGen || null });
+document.addEventListener("mousedown", e => {
+  if (e.button === 0 && e.target.closest("#btn3dCar") && frame && frame.car) watch3d({ car: frame.car.index });
+});
+// Always-visible 3D button: the selected car if there is one, otherwise the best driver
+$("btnWatch3d").onclick = () => {
+  if (frame && frame.selected != null) return watch3d({ car: frame.selected });
+  return watch3d({ best: true, gen: viewGen || null });
+};
 
 // ================================================================ controls
 $("btnRun").onclick = () => post({ cmd: "toggle_run" });
@@ -1996,6 +2009,7 @@ window.addEventListener("keydown", e => {
   else if (e.key === "l") post({ cmd: "exit_replay" });
   else if (e.key === "c") watchCompare();
   else if (e.key === "Escape") selectCar(null);
+  else if (e.key === "w") $("btnWatch3d").click();
   else if (e.key === "s") $("btnSensors").click();
   else if (e.key === "f") $("btnFollow").click();
   else if (e.key === "v") setView(viewMode === "3d" ? "2d" : "3d");
