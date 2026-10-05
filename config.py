@@ -40,6 +40,10 @@ class FitnessConfig:
     stuck_penalty: float = 60.0    # not making progress / driving the wrong way
     steering_penalty: float = 30.0 # x mean |change in steering| (normalised, per step)
     brake_penalty: float = 10.0    # x mean brake input
+    # Sector timing: checkpoints every RaceConfig.checkpoint_spacing metres; for each checkpoint a car
+    # reaches, the seconds it is ahead of a steady pace that would use the whole time limit, averaged
+    # over the race's checkpoints. Gives credit for fast driving even on a lap that ends in a crash.
+    sector_bonus: float = 0.0
 
 
 @dataclass
@@ -53,6 +57,14 @@ class EvolutionConfig:
     mutation_strength: float = 0.25  # std-dev of the gaussian perturbation
     crossover_rate: float = 0.25   # probability a child has two parents (uniform crossover)
     seed: int | None = None
+    # Adaptive mutation size: after `adapt_patience` generations without a new best fitness the
+    # mutation strength shrinks (x adapt_shrink, not below min_mutation_strength) so evolution can
+    # fine-tune; every new best grows it back (x adapt_grow) towards the configured value.
+    adaptive_mutation: bool = True
+    min_mutation_strength: float = 0.02
+    adapt_patience: int = 5
+    adapt_shrink: float = 0.7
+    adapt_grow: float = 1.5
 
 
 @dataclass
@@ -69,6 +81,7 @@ class RaceConfig:
     stuck_distance: float = 25.0   # i.e. slower than 5 m/s on average = stuck (crawling cars hold up the race)
     wrong_way_angle: float = 1.7   # |angle to the track axis| (rad) that counts as turned around
     offtrack_margin: float = 0.0   # |trackPos| beyond 1 + margin = left the track
+    checkpoint_spacing: float = 100.0  # metres between sector-timing checkpoints
 
 
 @dataclass

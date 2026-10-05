@@ -29,11 +29,15 @@ FITNESS_TERMS = {
                          "Penalty for twitchy, zig-zag steering — smooth drivers keep more points."),
     "brake_penalty": ("−", "mean brake input (0–1)",
                       "Small penalty for braking, so the AI only brakes when it actually helps."),
+    "sector_bonus": ("+", "seconds ahead of schedule, averaged over checkpoints",
+                     "Sector timing: a checkpoint every 100 m; reaching each one sooner earns points, even if the "
+                     "car crashes later, so fast-but-risky drivers are not thrown away. The schedule spreads the "
+                     "time limit evenly over the race distance."),
 }
 # FitnessConfig field -> key used in fitness_components()
 COMPONENT_OF = {"progress": "progress", "lap_bonus": "laps", "time_bonus": "time", "avg_speed": "speed",
                 "crash_penalty": "crash", "stuck_penalty": "stuck", "steering_penalty": "steering",
-                "brake_penalty": "brake"}
+                "brake_penalty": "brake", "sector_bonus": "sectors"}
 
 
 def fitness_components(sim, f: FitnessConfig) -> dict[str, np.ndarray]:
@@ -52,7 +56,19 @@ def fitness_components(sim, f: FitnessConfig) -> dict[str, np.ndarray]:
         "stuck": -f.stuck_penalty * np.isin(sim.status, [STUCK, WRONG_WAY]),
         "steering": -f.steering_penalty * sim.steer_change_sum / steps,
         "brake": -f.brake_penalty * sim.brake_sum / steps,
+        "sectors": f.sector_bonus * _sector_credit(sim),
     }
+
+
+def _sector_credit(sim) -> np.ndarray:
+    """Average seconds ahead of schedule over the race's checkpoints (unreached ones count 0)."""
+    times = getattr(sim, "checkpoint_times", None)
+    if times is None or times.shape[1] == 0:
+        return np.zeros(len(sim.status))
+    race = sim.cfg.race
+    budget = race.max_time * sim.checkpoint_distance / (race.laps * sim.track.length)
+    ahead = np.where(np.isnan(times), 0.0, budget[None, :] - times)
+    return ahead.mean(axis=1)
 
 
 def compute_fitness(sim, f: FitnessConfig) -> np.ndarray:

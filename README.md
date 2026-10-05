@@ -69,6 +69,23 @@ Each race restarts TORCS (its in-place restart segfaults); `docker/torcs/gui_rac
 clicks Race → Quick Race → New Race until the SCR server listens (~5-7 s). The browser tab stays
 connected across races.
 
+## Benchmark: evolved AI vs TORCS's expert bots
+
+g-track-1, car1-trb1, one car alone (`scripts/benchmark_bots.sh`). The AI's lap is from a standing
+start, so compare it with the standing-start column.
+
+| driver | standing-start lap | flying lap |
+|---|---|---|
+| olethros (bot) | 44.58 s | 41.41 s |
+| bt (bot) | 46.72 s | 42.69 s |
+| berniw (bot) | 46.82 s | 43.12 s |
+| **evolved AI (gen 157)** | **46.91 s** | — |
+| berniw2 (bot) | 50.41 s | 46.40 s |
+
+To get past the plateau, training uses: a gearbox that shifts near the 9,000 rpm limiter, adaptive
+mutation (smaller steps when stuck), a population of 100, and a sector-time reward (credit for
+reaching every 100 m checkpoint early, so a faster corner pays even if the lap isn't a record yet).
+
 ## Porting notes (what it took to build TORCS on Apple Silicon)
 
 - Source: [fmirus/torcs-1.3.7](https://github.com/fmirus/torcs-1.3.7) (TORCS 1.3.7 with the SCR

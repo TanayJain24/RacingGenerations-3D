@@ -616,8 +616,8 @@ const STATUS = ["racing", "crashed", "stuck", "wrong way", "finished", "timeout"
 const WAITING = 6;   // the car's group of ghost cars has not started its race yet
 const STATUS_COLOR = ["#46e08a", "#ff5d5d", "#ffb547", "#ffb547", "#4cc9ff", "#7a8696", "#4a5563"];
 const SPEED_MAX = 70;   // m/s at the top of the speed colour scale
-const COMP_COLORS = { progress: "#4cc9ff", laps: "#46e08a", time: "#e8e05a", speed: "#8b7bff", crash: "#ff5d5d", stuck: "#ffb547", steering: "#ff8fab", brake: "#e05a8a" };
-const COMP_NAMES = { progress: "progress", laps: "lap bonus", time: "time bonus", speed: "avg speed", crash: "crash", stuck: "stuck/wrong way", steering: "steering", brake: "braking" };
+const COMP_COLORS = { progress: "#4cc9ff", laps: "#46e08a", time: "#e8e05a", speed: "#8b7bff", crash: "#ff5d5d", stuck: "#ffb547", steering: "#ff8fab", brake: "#e05a8a", sectors: "#ffd166" };
+const COMP_NAMES = { progress: "progress", laps: "lap bonus", time: "time bonus", speed: "avg speed", crash: "crash", stuck: "stuck/wrong way", steering: "steering", brake: "braking", sectors: "sector times" };
 
 let track = null, frame = null, history = [], cfg = null, terms = [], rules = null, inputNames = [];
 let lastGenVersion = -1, lastSelectVersion = -1, trackName = null;

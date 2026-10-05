@@ -51,6 +51,7 @@ class CarRun:
         self.speed_sum = self.steer_change_sum = self.brake_sum = self.lateral_abs_sum = 0.0
         self.alive_steps = 0
         self.last_action = np.zeros(3)
+        self.checkpoint_times: list[float] = []   # race time when each checkpoint was reached
         self.last_obs: np.ndarray | None = None
         self._check_progress, self._check_time = 0.0, 0.0
         # latest telemetry, for the live map / inspector
@@ -86,6 +87,9 @@ class CarRun:
         self.last_action = np.asarray(act, dtype=float)
         self.progress = float(s["distRaced"])
         self.best_progress = max(self.best_progress, self.progress)
+        spacing = race.checkpoint_spacing
+        while self.progress >= spacing * (len(self.checkpoint_times) + 1):
+            self.checkpoint_times.append(self.time)
         # lap completion: lastLapTime changes when the car crosses the line
         if s["lastLapTime"] > 0 and (not self.lap_times or abs(s["lastLapTime"] - self.lap_times[-1]) > 1e-6) \
                 and self.progress > 0.5 * self.track_length * (self.laps + 1):
@@ -126,6 +130,12 @@ class Outcome:
         self.brake_sum = np.array([r.brake_sum for r in runs])
         self.lateral_abs_sum = np.array([r.lateral_abs_sum for r in runs])
         self.lap_times = [list(r.lap_times) for r in runs]
+        spacing = cfg.race.checkpoint_spacing
+        self.checkpoint_distance = np.arange(1, int(cfg.race.laps * track_length // spacing) + 1) * spacing
+        self.checkpoint_times = np.full((len(runs), len(self.checkpoint_distance)), np.nan)
+        for i, r in enumerate(runs):
+            t = getattr(r, "checkpoint_times", [])[: len(self.checkpoint_distance)]
+            self.checkpoint_times[i, : len(t)] = t
         self.time = float(max((r.time for r in runs), default=0.0))
 
     def finish_times(self) -> np.ndarray:

@@ -81,6 +81,9 @@ class Trainer:
         self.best_generation_ever = 0
         self.last_fitness = None
         self.current_tracks: list[str] = self.tracks_for(self.generation)
+        self._base_strength = self.cfg.evolution.mutation_strength   # what the user asked for
+        self._set_strength = self.cfg.evolution.mutation_strength    # what we last set
+        self._stagnant = 0
 
     @property
     def layout(self):
@@ -140,9 +143,11 @@ class Trainer:
         self.generation_lineage.append({k: np.asarray(v).copy() for k, v in self.algorithm.lineage().items()})
         self.generation_behaviour.append(behaviour.astype(np.float32))
         self.best_index.append(b)
-        if fitness[b] > self.best_fitness_ever:
+        improved = fitness[b] > self.best_fitness_ever + 1e-9
+        if improved:
             self.best_fitness_ever = float(fitness[b])
             self.best_generation_ever = self.generation
+        self._adapt_mutation(improved)
 
         self.algorithm.tell(fitness, {"behaviour": behaviour, "parts": parts, "results": outcomes})
         stats.extra = self.algorithm.extra_stats()
@@ -150,6 +155,24 @@ class Trainer:
         self.generation += 1
         self.current_tracks = self.tracks_for(self.generation)
         return stats
+
+    def _adapt_mutation(self, improved: bool) -> None:
+        """Shrink mutations while stuck (fine-tuning), grow them back on every new best."""
+        ev = self.cfg.evolution
+        if ev.mutation_strength != self._set_strength:     # the user changed it: that's the new ceiling
+            self._base_strength = ev.mutation_strength
+        if not ev.adaptive_mutation:
+            self._set_strength = ev.mutation_strength
+            return
+        if improved:
+            self._stagnant = 0
+            ev.mutation_strength = min(self._base_strength, ev.mutation_strength * ev.adapt_grow)
+        else:
+            self._stagnant += 1
+            if self._stagnant >= ev.adapt_patience:
+                self._stagnant = 0
+                ev.mutation_strength = max(ev.min_mutation_strength, ev.mutation_strength * ev.adapt_shrink)
+        self._set_strength = ev.mutation_strength
 
     def _stats(self, outcomes: list[Outcome], fitness: np.ndarray, wall: float) -> GenerationStats:
         def nan_or(f, xs):
