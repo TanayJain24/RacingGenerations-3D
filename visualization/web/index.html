@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Evolutionary Racing Lab</title>
+<title>Evolutionary Racing Lab · TORCS</title>
 <style>
   :root {
     --bg: #080b10;
@@ -195,6 +195,24 @@
   .tchips button { padding: 4px 8px; font: 11px var(--mono); }
   .tchips button.on { border-color: var(--accent); color: var(--accent); }
   .lab-hidden { display: none; }
+  #v3dBox { position: absolute; right: 18px; bottom: 34px; width: min(560px, 60%); background: #0b1016f2; border: 1px solid var(--line);
+            border-radius: 8px; overflow: hidden; display: none; z-index: 3; box-shadow: 0 8px 30px #0008; }
+  #v3dBox.show { display: block; }
+  #v3dBox .bar3 { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font: 11px var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); }
+  #v3dBox .bar3 b { color: var(--accent); letter-spacing: .1em; }
+  #v3dBox .bar3 span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #v3dBox .bar3 a { color: var(--accent); }
+  #v3dBox iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+  #v3dBox.big { width: calc(100% - 36px); }
+  #view3d { position: absolute; inset: 0; display: none; }
+  #view3d.on { display: block; }
+  #view3d canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  #viewBar { position: absolute; left: 18px; bottom: 32px; display: flex; gap: 8px; align-items: center; z-index: 2; }
+  #viewBar .seg button { padding: 5px 10px; font-size: 10.5px; }
+  #camSeg { display: none; }
+  #camSeg.on { display: flex; }
+  #view3dHint { color: var(--faint); font: 11px var(--mono); display: none; margin-left: 4px; white-space: nowrap; }
+  #view3dHint.on { display: inline; }
 
   @media (max-width: 1000px) {
     body { overflow: auto; }
@@ -207,7 +225,7 @@
 </head>
 <body>
 <header>
-  <h1>EVOLUTIONARY <span>RACING</span></h1>
+  <h1>EVOLUTIONARY <span>RACING</span> <span style="color:var(--muted)">· TORCS</span></h1>
   <div id="message">Connecting…</div>
   <span id="modePill" class="pill">—</span>
 </header>
@@ -216,6 +234,19 @@
   <div id="stage">
     <div id="canvasWrap">
       <canvas id="race"></canvas>
+      <div id="view3d"></div>
+      <div id="viewBar">
+        <div class="seg" id="viewSeg">
+          <button data-view="2d" class="on" title="top-down 2D map of every car (V)">2D map</button>
+          <button data-view="3d" title="3D map of every car of this race, with elevation (V)">3D map</button>
+        </div>
+        <div class="seg" id="camSeg">
+          <button data-cam="orbit" class="on" title="drag to rotate, scroll to zoom, right-drag to pan">Orbit</button>
+          <button data-cam="top" title="straight down on the whole track">Top</button>
+          <button data-cam="chase" title="behind the selected car (or the leader)">Chase</button>
+        </div>
+        <span id="view3dHint">drag = rotate · scroll = zoom · click a car</span>
+      </div>
       <div id="genBadge" class="overlay">
         <div class="label" id="badgeLabel">GENERATION</div>
         <div class="value" id="badgeGen">1</div>
@@ -234,6 +265,14 @@
       </div>
       <div id="trackName" class="overlay"></div>
       <div id="clickHint" class="overlay">click any car to look inside its brain</div>
+      <div id="v3dBox">
+        <div class="bar3"><b>TORCS VIEW</b><span id="v3dText">—</span>
+          <a id="v3dLink" href="#" target="_blank" title="open the 3D view in its own tab">open ↗</a>
+          <button class="icon" id="v3dSize" title="bigger / smaller">⤢</button>
+          <button class="icon" id="v3dStop" title="stop the 3D race">■</button>
+          <button class="icon" id="v3dClose" title="hide (the race keeps running)">✕</button></div>
+        <iframe id="v3dFrame" title="TORCS 3D view" allow="fullscreen"></iframe>
+      </div>
     </div>
 
     <div id="browser">
@@ -311,17 +350,18 @@
           <button id="btnGen10" class="grow">+10</button>
           <button id="btnGen100" class="grow">+100</button>
         </div>
+        <div class="row"><button id="btn3dBest" class="grow" title="race the best driver so far alone in TORCS itself — real game graphics, one car, real time (opens a panel on the map)">▶ Watch the best driver in TORCS (game graphics)</button></div>
         <div class="sublabel">SIM SPEED</div>
         <div class="seg" id="speedSeg">
           <button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="4">4×</button>
           <button data-v="8">8×</button><button data-v="16">16×</button><button data-v="0">MAX</button>
         </div>
-        <div class="hint">Speed applies to live training and to replays. +N gens and MAX train as fast as the CPU allows.</div>
+        <div class="hint">Race seconds per real second, for live training and replays (1× = real time). +N gens and MAX race as fast as TORCS can (~100× per container).</div>
       </section>
       <section>
         <h2>Track</h2>
         <select id="trackSel"></select>
-        <div class="hint">During live training: changes the training track (the population is kept). While watching a replay: re-runs that replay on the chosen track, to test whether the drivers generalise.</div>
+        <div class="hint">During live training: changes the (fixed) training track — the population is kept and the generation on track is re-raced. Rotating through several tracks is an opt-in in the Lab tab. While watching a replay: re-races that replay on the chosen track, to test whether the drivers generalise.</div>
       </section>
       <section>
         <h2>View</h2>
@@ -352,7 +392,7 @@
       </section>
       <div class="hint">
         <kbd>Space</kbd> pause/resume training · <kbd>←</kbd><kbd>→</kbd> watch previous / next generation ·
-        <kbd>P</kbd> pause replay · <kbd>L</kbd> live · <kbd>C</kbd> compare · <kbd>Esc</kbd> deselect car · <kbd>S</kbd> sensors · <kbd>F</kbd> follow
+        <kbd>P</kbd> pause replay · <kbd>L</kbd> live · <kbd>C</kbd> compare · <kbd>Esc</kbd> deselect car · <kbd>S</kbd> sensors · <kbd>F</kbd> follow · <kbd>V</kbd> 2D / 3D map
       </div>
     </div>
 
@@ -411,6 +451,7 @@
         <div id="randomOpts" style="margin-top:8px">
           <div class="field">New tracks per generation <input type="number" id="tpg" min="1" max="6" step="1"></div>
           <div class="field">Difficulty (0 easy – 1 hard) <input type="number" id="tdiff" min="0" max="1" step="0.05"></div>
+          <!-- (random tracks are not available in TORCS) -->
         </div>
         <div class="row" style="margin-top:6px"><button id="btnMode" class="primary grow">Apply</button></div>
         <div class="hint" id="curTracks"></div>
@@ -445,9 +486,9 @@
       <section>
         <h2>Generalisation test <small>does it drive, or did it memorise?</small></h2>
         <div class="row">
-          <button id="btnTest" class="primary grow">Test the best driver on 9 tracks</button>
+          <button id="btnTest" class="primary grow">Test the best driver on the held-out tracks</button>
         </div>
-        <div class="hint">Races the best driver ever (or the generation picked in the browser) alone on the 5 built-in tracks and 4 tracks generated just for this test.</div>
+        <div class="hint" id="testHint">Races the best driver ever (or the generation picked in the browser) alone on the TORCS tracks held out from training, plus the track it trained on, at maximum speed. Training pauses meanwhile.</div>
         <div id="testOut"></div>
       </section>
     </div>
@@ -501,8 +542,10 @@ const fmt = (x, d = 0) => x == null ? "—" : Number(x).toLocaleString(undefined
 const post = cmd => fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cmd) })
   .then(r => r.json()).then(r => { if (!r.ok) flash(r.error); return r; });
 const flash = msg => { $("message").textContent = "⚠ " + msg; };
-const STATUS = ["racing", "crashed", "stuck", "wrong way", "finished", "timeout"];
-const STATUS_COLOR = ["#46e08a", "#ff5d5d", "#ffb547", "#ffb547", "#4cc9ff", "#7a8696"];
+const STATUS = ["racing", "crashed", "stuck", "wrong way", "finished", "timeout", "waiting"];
+const WAITING = 6;   // the car's group of ghost cars has not started its race yet
+const STATUS_COLOR = ["#46e08a", "#ff5d5d", "#ffb547", "#ffb547", "#4cc9ff", "#7a8696", "#4a5563"];
+const SPEED_MAX = 70;   // m/s at the top of the speed colour scale
 const COMP_COLORS = { progress: "#4cc9ff", laps: "#46e08a", time: "#e8e05a", speed: "#8b7bff", crash: "#ff5d5d", stuck: "#ffb547", steering: "#ff8fab", brake: "#e05a8a" };
 const COMP_NAMES = { progress: "progress", laps: "lap bonus", time: "time bonus", speed: "avg speed", crash: "crash", stuck: "stuck/wrong way", steering: "steering", brake: "braking" };
 
@@ -525,8 +568,12 @@ async function loadTrack() {
   trackName = track.name;
   $("trackName").textContent = track.name.toUpperCase() + " · " + track.description + " · " + Math.round(track.length) + " m";
   const sel = $("trackSel");
-  if (!sel.options.length) for (const t of track.tracks) sel.add(new Option(t.name + " — " + t.description, t.name));
-  if (!frame || frame.mode === "train") sel.value = track.name;
+  if (!sel.options.length) {
+    sel.add(new Option("↻ rotating training tracks (change in the Lab tab)", "__rotate__"));
+    sel.options[0].disabled = true;
+    for (const t of track.tracks) sel.add(new Option(t.name + " — " + t.description, t.name));
+  }
+  if (!frame || frame.mode === "train") sel.value = frame && frame.trackMode === "rotate" ? "__rotate__" : track.name;
   trackPath = null; trails = [];
 }
 async function loadHistory() {
@@ -576,22 +623,24 @@ function updateHud() {
   const f = frame;
   $("message").textContent = f.message;
   const pill = $("modePill");
-  if (f.mode === "replay") { pill.className = "pill replay"; pill.textContent = f.replayPaused ? "REPLAY · PAUSED" : "REPLAY"; }
+  if (f.booting) { pill.className = "pill"; pill.textContent = "STARTING TORCS"; }
+  else if (f.mode === "replay") { pill.className = "pill replay"; pill.textContent = f.skipping ? "REPLAY · SKIPPING" : f.replayPaused ? "REPLAY · PAUSED" : "REPLAY"; }
   else if (!f.running) { pill.className = "pill"; pill.textContent = "TRAINING PAUSED"; }
   else if (f.turbo) { pill.className = "pill turbo"; pill.textContent = f.turboUntil ? `TURBO → GEN ${f.turboUntil}` : "TURBO"; }
   else { pill.className = "pill live"; pill.textContent = "LIVE " + f.speed + "×"; }
+  update3d(f.viewer);
 
   if (f.mode === "replay") {
     $("badgeLabel").textContent = f.replayKind === "generation" ? "REPLAY · WHOLE GENERATION"
       : f.replayKind === "compare" ? "REPLAY · GENERATIONS COMPARED"
       : f.replayKind === "archive" ? "REPLAY · MAP-ELITES DRIVING STYLES" : "REPLAY · SINGLE DRIVER";
     $("badgeGen").textContent = f.replayKind === "compare" ? "Gen vs Gen" : f.replayKind === "archive" ? "Styles" : "Gen " + f.replayGen;
-    $("badgeSub").textContent = (f.replayKind === "generation" ? `${f.alive} racing · ${f.finished} finished · ` : "")
-      + `t = ${f.time.toFixed(1)} s · live training (gen ${f.generation}) is paused`;
+    $("badgeSub").textContent = (f.replayKind === "generation" ? `${f.alive} racing · ${f.waiting ? f.waiting + " waiting · " : ""}${f.finished} finished · ` : "")
+      + `t ≈ ${f.time.toFixed(1)} s · live training (gen ${f.generation}) is paused` + (f.replayDone ? " · race over" : "");
   } else {
     $("badgeLabel").textContent = "GENERATION · LIVE";
     $("badgeGen").textContent = f.generation;
-    $("badgeSub").textContent = `${f.alive} racing · ${f.finished} finished · t = ${f.time.toFixed(1)} s` +
+    $("badgeSub").textContent = f.booting ? "starting TORCS…" : `${f.alive} racing · ${f.waiting ? f.waiting + " waiting · " : ""}${f.finished} finished · t ≈ ${f.time.toFixed(1)} s` +
       (f.raceCount > 1 ? ` · track ${f.raceIndex} of ${f.raceCount}` : "") + ` · ${ALGO_SHORT[f.algorithm] || f.algorithm}`;
   }
   const chips = $("trackChips");
@@ -620,9 +669,10 @@ function updateHud() {
   live.className = f.mode === "replay" ? "goLive" : "isLive";
   live.innerHTML = f.mode === "replay" ? `◀ BACK TO LIVE<br><span style="font-weight:400;font-size:10px">gen ${f.generation}</span>`
                                        : `● LIVE<br><span style="font-weight:400;font-size:10px">gen ${f.generation}</span>`;
-  if (f.mode === "train" && (replayTrackOverride || $("trackSel").value !== f.track)) {
+  const trainSel = f.trackMode === "rotate" ? "__rotate__" : f.track;
+  if (f.mode === "train" && (replayTrackOverride || $("trackSel").value !== trainSel)) {
     replayTrackOverride = null;
-    if (document.activeElement !== $("trackSel")) $("trackSel").value = f.track;
+    if (document.activeElement !== $("trackSel")) $("trackSel").value = trainSel;
   }
   const replayingGen = f.mode === "replay" && f.replayKind !== "compare" ? f.replayGen : 0;
   if (replayingGen !== viewGen || f.replayKind !== lastKind) { lastKind = f.replayKind; viewGen = replayingGen; markStrip(); updateGenPick(); }
@@ -823,19 +873,20 @@ function fitCamera() {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   const W = cv.width, H = cv.height, pad = 70 * dpr;
-  const s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad - 30 * dpr) / (y1 - y0));
+  const s = Math.max(1e-3, Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad - 30 * dpr) / (y1 - y0)));
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 + 8 / s, s };
 }
 
 function draw() {
   requestAnimationFrame(draw);
-  if (!track || !frame) return;
+  if (!track || !frame || viewMode === "3d") return;
   const W = cv.width, H = cv.height;
+  if (W < 20 || H < 20) return;                     // hidden / not laid out yet
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = css("--bg"); ctx.fillRect(0, 0, W, H);
   const fit = fitCamera();
   let target = fit;
-  if (follow) {
+  if (follow && frame.focus != null && carStatus(frame.focus) !== WAITING) {
     const F = frame.focus;
     target = { x: frame.cars[F * 4], y: frame.cars[F * 4 + 1], s: Math.max(fit.s * 2.6, 6 * dpr) };
   }
@@ -843,7 +894,7 @@ function draw() {
   const k = follow || camEasing > 0 ? 0.15 : 1;
   camEasing = Math.max(0, camEasing - 1);
   cam.x += (target.x - cam.x) * k; cam.y += (target.y - cam.y) * k; cam.s += (target.s - cam.s) * k;
-  if (!isFinite(cam.s) || cam.s <= 0) Object.assign(cam, fit);
+  if (!isFinite(cam.s) || !isFinite(cam.x) || !isFinite(cam.y) || cam.s <= 0) Object.assign(cam, fit);
   ctx.setTransform(cam.s, 0, 0, cam.s, W / 2 - cam.x * cam.s, H / 2 - cam.y * cam.s);
   const px = 1 / cam.s;
   drawTrack(px);
@@ -902,7 +953,7 @@ function carColor(i) {
   switch (colorMode) {
     case "origin": return lin && lin.origin[i] >= 0 ? ORIGIN_COLORS[lin.origin[i]] : "#5d6878";
     case "family": return lin ? `hsl(${lin.hue[i]} 75% 62%)` : "#c9d3df";
-    case "speed": return speedColor(frame.speeds[i] / 30);
+    case "speed": return speedColor(frame.speeds[i] / SPEED_MAX);
     default: return perfColor(perfRank[i] ?? 0.5);
   }
 }
@@ -912,7 +963,7 @@ function renderColorLegend() {
   const grad = (fn, a, b) => `<div class="grad" style="background:linear-gradient(90deg,${[0, .25, .5, .75, 1].map(fn).join(",")})"></div><div class="ends"><span>${a}</span><span>${b}</span></div>`;
   if (colorMode === "performance") L.innerHTML = grad(perfColor, "best score now", "worst") +
     `<div style="margin-top:4px">Ranked by the score each car has earned so far this race.</div>`;
-  else if (colorMode === "speed") L.innerHTML = grad(t => speedColor(t), "stopped", "30 m/s");
+  else if (colorMode === "speed") L.innerHTML = grad(t => speedColor(t), "stopped", SPEED_MAX + " m/s (" + Math.round(SPEED_MAX * 3.6) + " km/h)");
   else if (colorMode === "origin") L.innerHTML = ORIGIN_COLORS.map((c, k) =>
     `<div class="item"><span class="sw" style="background:${c}"></span>${ORIGIN_LABELS[k]}</div>`).join("") +
     `<div class="item"><span class="sw" style="background:#5d6878"></span>unknown (bred before this was recorded)</div>` +
@@ -948,9 +999,9 @@ function drawCars(px) {
   const minLen = 9 * px * dpr;
   const len = Math.max(track.carLength, minLen), wid = Math.max(track.carWidth, minLen * 0.45);
   const order = [];
-  for (let i = 0; i < n; i++) if (c[i * 4 + 3] !== 0 && c[i * 4 + 3] !== 4 && i !== F) order.push(i);
+  for (let i = 0; i < n; i++) if (c[i * 4 + 3] !== 0 && c[i * 4 + 3] !== 4 && c[i * 4 + 3] !== WAITING && i !== F) order.push(i);
   for (let i = 0; i < n; i++) if ((c[i * 4 + 3] === 0 || c[i * 4 + 3] === 4) && i !== F) order.push(i);
-  order.push(F);
+  if (F != null && c[F * 4 + 3] !== WAITING) order.push(F);
   for (const i of order) {
     const x = c[i * 4], y = c[i * 4 + 1], h = c[i * 4 + 2], st = c[i * 4 + 3];
     const dim = sel != null && i !== sel && !few;
@@ -992,7 +1043,7 @@ function drawCars(px) {
 
 function drawSensors(px) {
   const F = frame.focus, c = frame.cars;
-  if (c[F * 4 + 3] !== 0) return;
+  if (F == null || c[F * 4 + 3] !== 0 || !frame.focusRays.length) return;
   const x = c[F * 4], y = c[F * 4 + 1], h = c[F * 4 + 2];
   const rays = frame.focusRays, A = track.rayAngles, R = track.rayLength;
   ctx.lineWidth = px * dpr;
@@ -1020,6 +1071,7 @@ cv.addEventListener("click", e => {
   let best = -1, bd = Infinity;
   const c = frame.cars;
   for (let i = 0; i < frame.n; i++) {
+    if (c[i * 4 + 3] === WAITING) continue;
     const moving = c[i * 4 + 3] === 0 || c[i * 4 + 3] === 4;
     const d = Math.hypot(c[i * 4] - wx, c[i * 4 + 1] - wy) * (moving ? 1 : 1.5);
     if (d < bd) { bd = d; best = i; }
@@ -1043,13 +1095,16 @@ function updateInspector(force) {
       <span class="title">Car #${car.originalIndex}</span>
       <span class="chip ${car.status.split(" ")[0]}">${car.status}</span>
       <span style="flex:1"></span>
+      <button class="icon" id="btn3dCar" title="race this driver alone in TORCS itself — real game graphics, real time">▶ Watch in TORCS</button>
       ${f.selected == null ? "" : '<button class="icon" id="btnDeselect" title="Esc">✕ unpin</button>'}
     </div>
     <div class="carMeta">${genLabel} · rank <b style="color:var(--text)">${rank}</b> of ${f.n} by ${f.finalFitness ? "final" : "current"} fitness
+      ${car.groups > 1 ? `<br>races in group <b style="color:var(--text)">${car.group}</b> of ${car.groups} (${f.carsPerRace} ghost cars per TORCS race, ${f.containers} races at a time)` : ""}
       ${originText(car)}
       ${f.selected == null ? '<br><span style="color:var(--accent)">Showing the current leader.</span> Click a car on the track or in the leaderboard to pin it.' : ""}
       ${replay && f.replayKind === "generation" ? '<br><a href="#" id="watchAlone" style="color:var(--accent)">watch this car on its own</a>' : ""}</div>`;
   const ds = $("btnDeselect"); if (ds) ds.onclick = () => selectCar(null);
+  $("btn3dCar").onclick = () => watch3d({ car: i });
   const wa = $("watchAlone"); if (wa) wa.onclick = e => { e.preventDefault(); post({ cmd: "watch", kind: "car", gen: f.replayGen, car: car.originalIndex }); };
 
   const nr = track.rayAngles.length;
@@ -1061,10 +1116,10 @@ function updateInspector(force) {
 
   const [st, th, br] = car.actions;
   $("outputs").innerHTML =
-    meterRow("steering", st, -1, 1, `${car.steeringDeg > 0.5 ? "R " : car.steeringDeg < -0.5 ? "L " : ""}${Math.abs(car.steeringDeg).toFixed(0)}°`, "var(--accent)") +
+    meterRow("steering (← L · R →)", -st, -1, 1, `${car.steeringDeg > 0.5 ? "L " : car.steeringDeg < -0.5 ? "R " : ""}${Math.abs(car.steeringDeg).toFixed(0)}°`, "var(--accent)") +
     meterRow("throttle", th, 0, 1, Math.round(th * 100) + "%", "var(--good)") +
     meterRow("brake", br, 0, 1, Math.round(br * 100) + "%", "var(--bad)") +
-    meterRow("→ speed", car.speed / 30, 0, 1, car.speed.toFixed(1) + " m/s", "var(--accent-2)") +
+    meterRow("→ speed", car.speed / SPEED_MAX, 0, 1, Math.round(car.speed * 3.6) + " km/h", "var(--accent-2)") +
     meterRow("→ race done", car.progress, 0, 1, Math.round(Math.max(0, car.progress) * 100) + "%", "var(--warn)");
   $("decision").innerHTML = decisionText(car);
 
@@ -1073,7 +1128,8 @@ function updateInspector(force) {
   $("score").innerHTML = Object.entries(parts).map(([k, v]) =>
     meterRow(COMP_NAMES[k], v / maxAbs, -1, 1, (v >= 0 ? "+" : "") + fmt(v, Math.abs(v) < 10 ? 1 : 0), v >= 0 ? COMP_COLORS[k] : "var(--bad)")).join("") +
     `<span class="name" style="color:var(--text)">total</span><span></span><span class="val" style="color:var(--text);font-weight:600">${fmt(car.fitnessNow)}</span>`;
-  $("scoreNote").textContent = car.finalFitness != null ? `final in the original race: ${fmt(car.finalFitness)}` : "builds up as it drives (see Rewards tab)";
+  $("scoreNote").textContent = car.finalFitness != null ? `final in the original race: ${fmt(car.finalFitness)}`
+    : car.fitnessExact ? "final score of this race" : "builds up as it drives — an estimate until its race ends (see Rewards tab)";
 
   drawNet(car);
   const now = performance.now();
@@ -1096,22 +1152,26 @@ function originText(car) {
   return `<br>Origin: ${what} · ${fam}`;
 }
 
+// TORCS / SCR inputs: 19 rangefinders (/200 m, negative angle = left), speed along the car (/300 km/h),
+// sideways speed (/50 km/h), angle to the track axis (/π, + = car points right of it), trackPos (+1 = left edge)
 function inputLabel(k) {
   const A = track.rayAngles, nr = A.length;
   if (k < nr) { const d = Math.round(A[k] * 180 / Math.PI); return d === 0 ? "ray straight" : `ray ${d < 0 ? "left" : "right"} ${Math.abs(d)}°`; }
   if (k === nr) return "speed";
-  if (k === nr + 1) return "heading vs track";
-  if (k === nr + 2) return "offset from centre";
-  return "bend " + ((inputNames[k] || "").match(/[\d.]+/) || ["?"])[0] + " m ahead";
+  if (k === nr + 1) return "sideways speed";
+  if (k === nr + 2) return "angle to track";
+  if (k === nr + 3) return "position across";
+  return inputNames[k] || "input " + k;
 }
 function inputUnit(k, v) {
-  const nr = track.rayAngles.length, deg = Math.asin(Math.max(-1, Math.min(1, v))) * 180 / Math.PI;
-  const lr = (x, unit) => `${Math.abs(x).toFixed(unit === "°" ? 0 : 1)}${unit}${Math.abs(x) < (unit === "°" ? 1 : 0.1) ? "" : x > 0 ? " R" : " L"}`;
+  const nr = track.rayAngles.length;
+  const lr = (x, unit, d, pos) => `${Math.abs(x).toFixed(d)}${unit}${Math.abs(x) < Math.pow(10, -d) ? "" : x > 0 ? " " + pos : " " + (pos === "R" ? "L" : "R")}`;
   if (k < nr) return (v * track.rayLength).toFixed(1) + " m";
-  if (k === nr) return (v * 30).toFixed(1) + " m/s";
-  if (k === nr + 1) return lr(deg, "°");
-  if (k === nr + 2) return lr(v * track.halfWidth, " m");
-  return lr(deg, "°");
+  if (k === nr) return Math.round(v * 300) + " km/h";
+  if (k === nr + 1) return lr(v * 50, " km/h", 0, "L");
+  if (k === nr + 2) return lr(v * 180, "°", 0, "R");
+  if (k === nr + 3) return lr(v * track.halfWidth, " m", 1, "L");
+  return v.toFixed(2);
 }
 function meterRow(name, v, lo, hi, label, color) {
   v = Math.max(lo, Math.min(hi, v || 0));
@@ -1123,18 +1183,22 @@ function meterRow(name, v, lo, hi, label, color) {
   return `<span class="name" title="${name}">${name}</span>${bar}<span class="val">${label}</span>`;
 }
 function decisionText(car) {
+  if (car.status === "waiting") {
+    return `This car is <b>waiting</b> for its turn: it races in group ${car.group} of ${car.groups}, which starts when a TORCS container is free.` +
+      `<br><span style="color:var(--muted)">${frame.carsPerRace} cars race together as ghosts (no contact, same start spot); ${frame.containers} races run at a time.</span>`;
+  }
   if (car.status !== "racing") {
     const why = { crashed: "it left the track", stuck: "it stopped making progress", "wrong way": "it turned around", finished: "it finished the race", timeout: "time ran out" }[car.status] || car.status;
     return `This car's race is over — <b>${why}</b>` + (car.lapTimes.length ? ` · lap ${car.lapTimes[0].toFixed(2)} s` : "") +
       `<br><span style="color:var(--muted)">Values below are what it saw and chose in its last moment.</span>`;
   }
   const [st, th, br] = car.actions;
-  const steer = Math.abs(st) < 0.06 ? "holding <b>straight</b>" : `steering <b>${st > 0 ? "right" : "left"} ${Math.round(Math.abs(st) * 100)}%</b>`;
+  const steer = Math.abs(st) < 0.06 ? "holding <b>straight</b>" : `steering <b>${st > 0 ? "left" : "right"} ${Math.round(Math.abs(st) * 100)}%</b>`;
   const pedal = br > 0.05 ? `<b>braking ${Math.round(br * 100)}%</b>` + (th > 0.1 ? ` (throttle ${Math.round(th * 100)}%)` : "")
     : th > 0.85 ? "<b>flat out</b> on the throttle" : `on <b>${Math.round(th * 100)}%</b> throttle`;
   const k0 = track.rayAngles.findIndex(a => Math.abs(a) < 1e-6);
   const ahead = k0 >= 0 ? car.inputs[k0] * track.rayLength : null;
-  return `It is ${steer} and ${pedal}.<br><span style="color:var(--muted)">${ahead != null ? `Edge ${ahead.toFixed(0)} m straight ahead · ` : ""}${car.speed.toFixed(1)} m/s · ${Math.abs(car.lateral).toFixed(1)} m ${car.lateral > 0 ? "right" : "left"} of centre</span>`;
+  return `It is ${steer} and ${pedal}.<br><span style="color:var(--muted)">${ahead != null ? `Edge ${ahead.toFixed(0)} m straight ahead · ` : ""}${Math.round(car.speed * 3.6)} km/h · ${Math.abs(car.lateral).toFixed(1)} m ${car.lateral > 0 ? "right" : "left"} of centre · ${Math.round(car.progressM)} m raced</span>`;
 }
 function rankOf(i) {
   const f = frame, score = f.finalFitness || f.fitness;
@@ -1143,7 +1207,8 @@ function rankOf(i) {
 }
 function renderLeaderboard() {
   const f = frame, score = f.finalFitness || f.fitness;
-  const idx = [...Array(f.n).keys()].sort((a, b) => score[b] - score[a]);
+  const waiting = i => f.cars[i * 4 + 3] === WAITING ? 1 : 0;
+  const idx = [...Array(f.n).keys()].sort((a, b) => (waiting(a) - waiting(b)) || (score[b] - score[a]));
   $("lbBody").innerHTML = idx.map((i, r) => {
     const st = f.cars[i * 4 + 3], id = f.carIds ? f.carIds[i] : i;
     return `<tr data-car="${i}"${i === f.selected ? ' class="sel"' : ""}><td>${r + 1}</td><td><span class="dot" style="background:${carColor(i)}"></span>#${id}${isElite(i) ? ' <span style="color:#ffd166">◆</span>' : ""}</td>
@@ -1200,7 +1265,7 @@ function drawNet(car) {
     x.fillStyle = "#8a96a6"; x.fillText(lab, pos[k][0] - 8 * dpr, pos[k][1] + 3 * dpr);
   });
   x.textAlign = "left";
-  const outText = [`${car.actions[0] >= 0 ? "R" : "L"} ${Math.round(Math.abs(car.actions[0]) * 100)}%`,
+  const outText = [`${car.actions[0] >= 0 ? "L" : "R"} ${Math.round(Math.abs(car.actions[0]) * 100)}%`,
     `${Math.round(car.actions[1] * 100)}%`, `${Math.round(car.actions[2] * 100)}%`];
   let outNo = 0;
   nodes.forEach((n, k) => {
@@ -1232,11 +1297,12 @@ function renderLab() {
   b.disabled = pickedAlgo === lab.algorithm;
   b.textContent = algoConfirm ? "Click again to confirm — this restarts at generation 1" : `Start a new run with ${ALGO_SHORT[pickedAlgo] || pickedAlgo}`;
   $("modeCards").innerHTML = Object.entries(curricula).map(([k, d]) =>
-    `<button class="card${k === pickedMode ? " on" : ""}${k === lab.trackMode ? " current" : ""}" data-mode="${k}"><b>${{ fixed: "Fixed track", random: "Random tracks", poet: "POET curriculum" }[k] || k}</b><span>${d}</span></button>`).join("");
+    `<button class="card${k === pickedMode ? " on" : ""}${k === lab.trackMode ? " current" : ""}" data-mode="${k}"><b>${{ fixed: "Fixed track" + (lab.fixedTrack ? ": " + lab.fixedTrack : ""), rotate: "Rotate training tracks", random: "Random tracks", poet: "POET curriculum" }[k] || k}</b><span>${d}</span></button>`).join("");
   $("randomOpts").style.display = pickedMode === "random" ? "" : "none";
   if (document.activeElement !== $("tpg")) $("tpg").value = lab.tracksPerGen;
   if (document.activeElement !== $("tdiff")) $("tdiff").value = lab.difficulty;
-  $("curTracks").textContent = "This generation races on: " + lab.currentNames.join(", ");
+  $("curTracks").innerHTML = "This generation races on: <b>" + lab.currentNames.join(", ") + "</b>" +
+    (lab.trainingTracks ? `<br>Training set: ${lab.trainingTracks.join(", ")}<br>Held out (never trained on): ${lab.heldoutTracks.join(", ")}` : "");
   const ui = lab.algorithmUI, cu = lab.curriculumUI;
   $("meSection").classList.toggle("lab-hidden", !(ui && ui.kind === "map_elites"));
   $("neatSection").classList.toggle("lab-hidden", !(ui && ui.kind === "neat"));
@@ -1370,10 +1436,10 @@ function renderPoet(cu) {
 
 // ---- generalisation test
 $("btnTest").onclick = async () => {
-  $("btnTest").disabled = true; $("btnTest").textContent = "Racing on 9 tracks…";
+  $("btnTest").disabled = true; $("btnTest").textContent = "Racing on the held-out tracks…";
   const g = viewGen || null;
   const r = await post({ cmd: "test_tracks", gen: g });
-  $("btnTest").disabled = false; $("btnTest").textContent = "Test the best driver on 9 tracks";
+  $("btnTest").disabled = false; $("btnTest").textContent = "Test the best driver on the held-out tracks";
   if (!r.ok) return;
   const done = r.rows.filter(x => x.finished).length;
   $("testOut").innerHTML = `<div class="sublabel">GEN ${r.generation}'S BEST DRIVER · FINISHED ${done}/${r.rows.length}</div>
@@ -1396,15 +1462,16 @@ function renderRewards() {
     `&nbsp;&nbsp;<span class="${t.sign === "+" ? "g" : "r"}">${t.sign === "+" ? "+" : "−"} ${t.weight}</span> × ${t.per}`).join("<br>");
   const R = rules;
   $("rules").innerHTML = [
-    ["Distance", `${R.laps} lap${R.laps > 1 ? "s" : ""} × ${R.trackLength} m on the training track`],
+    ["Distance", `${R.laps} lap${R.laps > 1 ? "s" : ""} × ${R.trackLength} m on ${R.trackName || "the training track"}`],
     ["Time limit", `${R.maxTime} s — the race also ends as soon as every car is out`],
-    ["Off track", "car centre crosses the track edge → out, crash penalty"],
+    ["Off track", `car centre beyond the track edge (|trackPos| > ${1 + (R.offtrackMargin || 0)}) → out, crash penalty`],
     ["Stuck", `< ${R.stuckDistance} m of progress in ${R.stuckTime} s → out, stuck penalty`],
-    ["Wrong way", `${R.wrongWay} m backwards → out, stuck penalty`],
+    ["Wrong way", `turned more than ${R.wrongWayDeg}° from the track direction, or 15 m backwards → out, stuck penalty`],
+    ["Racing", "ghost cars: up to 10 drivers share one TORCS race without touching each other, all from the same start spot"],
     ["Finish", "completes the distance → out, lap bonus + time bonus"],
   ].map(([a, b]) => `<span class="name">${a}</span><span style="color:var(--text);white-space:normal">${b}</span>`).join("");
   const w = Object.fromEntries(terms.map(t => [t.key, t.weight]));
-  const L = R.trackLength * R.laps, lap = 30, speed = L / lap;
+  const L = R.trackLength * R.laps, lap = Math.max(10, Math.round(L / 35)), speed = L / lap;
   const ex = [
     ["progress", w.progress * L, `${w.progress} × ${fmt(L)} m`],
     ["lap bonus", w.lap_bonus * R.laps, `${w.lap_bonus} × ${R.laps}`],
@@ -1414,12 +1481,12 @@ function renderRewards() {
     ["braking", -w.brake_penalty * 0.05, `${w.brake_penalty} × 0.05`],
   ];
   const total = ex.reduce((s, e) => s + e[1], 0);
-  const crash = w.progress * L * 0.5 + w.avg_speed * 10 - w.crash_penalty;
+  const crash = w.progress * L * 0.5 + w.avg_speed * 20 - w.crash_penalty;
   const pad = s => s + "&nbsp;".repeat(Math.max(1, 11 - s.length));
   $("example").innerHTML = `<span style="color:var(--muted)">Car A finishes in ${lap} s, smooth inputs:</span><br>` +
     ex.map(([n, v, how]) => `${pad(n)}<span class="${v >= 0 ? "g" : "r"}">${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))}</span> <span style="color:var(--faint)">(${how})</span>`).join("<br>") +
-    `<br><b>total ≈ ${fmt(total)}</b><br><br><span style="color:var(--muted)">Car B crashes halfway round at 10 m/s:</span><br>` +
-    `${pad("progress")}<span class="g">+${fmt(w.progress * L * 0.5)}</span><br>${pad("avg speed")}<span class="g">+${fmt(w.avg_speed * 10)}</span><br>` +
+    `<br><b>total ≈ ${fmt(total)}</b><br><br><span style="color:var(--muted)">Car B crashes halfway round at 20 m/s:</span><br>` +
+    `${pad("progress")}<span class="g">+${fmt(w.progress * L * 0.5)}</span><br>${pad("avg speed")}<span class="g">+${fmt(w.avg_speed * 20)}</span><br>` +
     `${pad("crash")}<span class="r">−${fmt(w.crash_penalty)}</span><br><b>total ≈ ${fmt(crash)}</b>` +
     `<br><br><span style="color:var(--muted)">→ finishing is worth ${fmt(total / Math.max(1, crash), 1)}× more than crashing halfway, and every second saved adds ${fmt(w.time_bonus)}.</span>`;
 }
@@ -1642,6 +1709,256 @@ for (const c of Object.values(charts)) {
   c.el.addEventListener("click", e => { const i = idx(e); if (i != null) watchGen(history[i].generation); });
 }
 
+// ================================================================ 3D map (three.js): every car of the race
+// World axes: X = canvas x, Z = canvas y (y-down), Y = elevation (up). A camera looking straight down with
+// up = -Z shows exactly the 2D map. Canvas headings turn clockwise on screen, i.e. rotation.y = -heading.
+let viewMode = "2d", camMode = "orbit";
+try { viewMode = localStorage.getItem("viewMode") || "2d"; camMode = localStorage.getItem("camMode") || "orbit"; } catch (e) {}
+const V3 = { ready: false, loading: false, trackName: null };
+function loadScript(src) { return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); }); }
+async function init3d() {
+  if (V3.ready || V3.loading) return;
+  V3.loading = true;
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js");
+    await loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js");
+  } catch (e) { flash("could not load three.js (offline?) — staying on the 2D map"); V3.loading = false; setView("2d"); return; }
+  const el = $("view3d");
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  el.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(css("--bg"));
+  scene.fog = new THREE.Fog(css("--bg"), 1500, 6000);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 20000);
+  scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x1a2230, 0.85));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(300, 600, 200); scene.add(sun);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.maxPolarAngle = Math.PI * 0.495;
+  const MAXC = 1000;
+  const bodyGeo = new THREE.BoxGeometry(4.6, 1.1, 1.9); bodyGeo.translate(0, 0.75, 0);
+  const cabGeo = new THREE.BoxGeometry(2.0, 0.7, 1.55); cabGeo.translate(-0.3, 1.6, 0);
+  const bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), MAXC);
+  const cabins = new THREE.InstancedMesh(cabGeo, new THREE.MeshLambertMaterial({ color: 0x18202a }), MAXC);
+  bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cabins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // per-car colours: the attribute must exist before the first render, or the shader is built without it
+  bodies.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXC * 3).fill(1), 3);
+  bodies.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  bodies.count = cabins.count = 0;
+  scene.add(bodies, cabins);
+  // the focused car: a ring + a beacon, and its rangefinders
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.35, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  ring.rotation.x = Math.PI / 2;
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 30, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
+  beacon.position.y = 15;
+  const focusMark = new THREE.Group(); focusMark.add(ring, beacon); scene.add(focusMark);
+  const rayGeo = new THREE.BufferGeometry();
+  rayGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(64 * 6), 3));
+  rayGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(64 * 6), 3));
+  const rays = new THREE.LineSegments(rayGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
+  rays.frustumCulled = false; scene.add(rays);
+  Object.assign(V3, { renderer, scene, camera, controls, bodies, cabins, focusMark, ring, rays, el, trackGroup: null,
+                      chase: { pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false } });
+  // click a car = select it (ignore drags)
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || !frame) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, camera);
+    const hit = rc.intersectObject(bodies)[0];
+    if (hit && V3.ids && V3.ids[hit.instanceId] != null) { selectCar(V3.ids[hit.instanceId]); showTab("car"); }
+    else if (frame.selected != null) selectCar(null);
+  });
+  V3.ready = true; V3.loading = false;
+  resize3d(); requestAnimationFrame(render3d);
+}
+function resize3d() {
+  if (!V3.ready) return;
+  const r = $("canvasWrap").getBoundingClientRect();
+  V3.renderer.setSize(Math.max(1, r.width), Math.max(1, r.height), false);
+  V3.camera.aspect = Math.max(1, r.width) / Math.max(1, r.height); V3.camera.updateProjectionMatrix();
+}
+function elevAt(i) { return track.elevation && track.elevation.length === track.center.length ? track.elevation[i] : 0; }
+// banked road: left edge = elev + tan(bank)·half width, right edge = elev − tan(bank)·half width
+function bankAt(i) { return track.banking && track.banking.length === track.center.length ? Math.tan(track.banking[i]) * track.halfWidth : 0; }
+function build3dTrack() {
+  const { scene } = V3;
+  if (V3.trackGroup) { scene.remove(V3.trackGroup); V3.trackGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  const g = new THREE.Group(), L = track.left, Rt = track.right, n = L.length;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const pos = new Float32Array(n * 2 * 3), idx = [];
+  for (let i = 0; i < n; i++) {
+    const y = elevAt(i), b = bankAt(i);
+    pos.set([L[i][0], y + b + 0.05, L[i][1], Rt[i][0], y - b + 0.05, Rt[i][1]], i * 6);
+    const j = (i + 1) % n;
+    idx.push(2 * i, 2 * j, 2 * i + 1, 2 * i + 1, 2 * j, 2 * j + 1);
+    for (const p of [L[i], Rt[i]]) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const road = new THREE.BufferGeometry();
+  road.setAttribute("position", new THREE.BufferAttribute(pos, 3)); road.setIndex(idx); road.computeVertexNormals();
+  g.add(new THREE.Mesh(road, new THREE.MeshLambertMaterial({ color: 0x2c3542, side: THREE.DoubleSide })));
+  const edge = (pts, col, sgn) => {
+    const a = new Float32Array((pts.length + 1) * 3);
+    pts.concat([pts[0]]).forEach((p, i) => a.set([p[0], elevAt(i % pts.length) + sgn * bankAt(i % pts.length) + 0.15, p[1]], i * 3));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(a, 3));
+    return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: col }));
+  };
+  g.add(edge(L, 0xc9d3df, 1), edge(Rt, 0xc9d3df, -1));
+  // walls: thin vertical ribbons along both edges so the track reads as 3D from low angles
+  for (const [side, sgn] of [[L, 1], [Rt, -1]]) {
+    const w = new Float32Array(n * 2 * 3), wi = [];
+    for (let i = 0; i < n; i++) {
+      const y = elevAt(i) + sgn * bankAt(i); w.set([side[i][0], y, side[i][1], side[i][0], y + 0.9, side[i][1]], i * 6);
+      const j = (i + 1) % n; wi.push(2 * i, 2 * j, 2 * i + 1, 2 * i + 1, 2 * j, 2 * j + 1);
+    }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.BufferAttribute(w, 3)); wg.setIndex(wi); wg.computeVertexNormals();
+    g.add(new THREE.Mesh(wg, new THREE.MeshLambertMaterial({ color: 0x5d6878, side: THREE.DoubleSide })));
+  }
+  // start / finish: chequered band across the road at the origin (track heads along +X there)
+  const hw = track.halfWidth, cells = 8, sq = 2 * hw / cells;
+  for (let r = 0; r < 2; r++) for (let k = 0; k < cells; k++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, sq), new THREE.MeshBasicMaterial({ color: (k + r) % 2 ? 0xe8edf3 : 0x1b222b }));
+    m.rotation.x = -Math.PI / 2; m.position.set(-0.6 + r * 1.2 - 1.2, elevAt(0) + 0.1, -hw + (k + 0.5) * sq); g.add(m);
+  }
+  const W = (x1 - x0) * 3 + 2000, D = (z1 - z0) * 3 + 2000;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ color: 0x0f161e }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set((x0 + x1) / 2, y0 - 1.5, (z0 + z1) / 2); g.add(ground);
+  const grid = new THREE.GridHelper(Math.max(W, D), Math.round(Math.max(W, D) / 100), 0x1c2633, 0x151d27);
+  grid.position.set((x0 + x1) / 2, y0 - 1.4, (z0 + z1) / 2); g.add(grid);
+  V3.scene.add(g); V3.trackGroup = g;
+  V3.bounds = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, cy: (y0 + y1) / 2, size: Math.max(x1 - x0, z1 - z0, 100) };
+  V3.trackName = track.name;
+  setCam(camMode, true);
+}
+function setCam(mode, force) {
+  camMode = mode;
+  try { localStorage.setItem("camMode", mode); } catch (e) {}
+  for (const b of $("camSeg").children) b.classList.toggle("on", b.dataset.cam === mode);
+  if (!V3.ready || !V3.bounds) return;
+  const { camera, controls, bounds: B } = V3;
+  controls.enabled = mode !== "chase";
+  if (mode === "top") {
+    controls.target.set(B.cx, B.cy, B.cz);
+    camera.position.set(B.cx, B.cy + B.size * 1.05, B.cz + 0.01);
+    camera.up.set(0, 1, 0);
+  } else if (mode === "orbit" && (force || camMode !== "orbit")) {
+    controls.target.set(B.cx, B.cy, B.cz);
+    camera.position.set(B.cx - B.size * 0.15, B.cy + B.size * 0.55, B.cz + B.size * 0.75);
+  }
+  V3.chase.init = false;
+  controls.update();
+}
+const _m = () => new THREE.Matrix4(), tmpC = () => new THREE.Color();
+// three r128 only parses comma-separated hsl(); the 2D colour helpers use the CSS4 space syntax
+function setCss(col, str) {
+  const m = /^hsl\(\s*([\d.]+)[ ,]+([\d.]+)%[ ,]+([\d.]+)%/.exec(str);
+  if (m) col.setHSL(+m[1] / 360, +m[2] / 100, +m[3] / 100); else col.set(str);
+  return col;
+}
+function render3d() {
+  if (viewMode !== "3d" || !V3.ready) { V3.raf = false; return; }
+  requestAnimationFrame(render3d);
+  if (!track || !frame) return;
+  if (V3.trackName !== track.name || V3.trackRef !== track) { V3.trackRef = track; build3dTrack(); }
+  const { bodies, cabins, camera, controls } = V3, c = frame.cars, n = frame.n;
+  const far = camMode !== "chase";
+  const dist = camera.position.distanceTo(controls.target);
+  const scale = far ? Math.min(8, Math.max(1, dist / 160)) : 1;     // keep cars visible from far away
+  const M = V3.M || (V3.M = _m()), q = V3.q || (V3.q = new THREE.Quaternion()), up = V3.up || (V3.up = new THREE.Vector3(0, 1, 0));
+  const P = V3.P || (V3.P = new THREE.Vector3()), S = V3.S || (V3.S = new THREE.Vector3()), col = V3.col || (V3.col = tmpC());
+  const sel = frame.selected, few = frame.mode === "replay" && frame.replayKind !== "generation";
+  let k = 0; V3.ids = [];
+  for (let i = 0; i < n && k < 1000; i++) {
+    const st = c[i * 4 + 3]; if (st === WAITING) continue;
+    const moving = st === 0 || st === 4, y = frame.elev && frame.elev.length ? frame.elev[i] : 0;
+    P.set(c[i * 4], y, c[i * 4 + 1]); q.setFromAxisAngle(up, -c[i * 4 + 2]);
+    const s = scale * (i === frame.focus ? 1.25 : 1); S.set(s, moving ? s : s * 0.6, s);
+    M.compose(P, q, S); bodies.setMatrixAt(k, M); cabins.setMatrixAt(k, M);
+    setCss(col, moving ? carColor(i) : st === 1 ? "#5a2a2a" : "#3a4350");
+    if (sel != null && i !== sel && !few) col.multiplyScalar(0.35);
+    bodies.setColorAt(k, col);
+    V3.ids[k++] = i;
+  }
+  bodies.count = cabins.count = k;
+  bodies.instanceMatrix.needsUpdate = cabins.instanceMatrix.needsUpdate = true;
+  if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+  // focused car: ring, beacon, sensor rays
+  const F = frame.focus, hasF = F != null && c[F * 4 + 3] !== WAITING;
+  V3.focusMark.visible = hasF;
+  const ra = V3.rays.geometry.attributes.position, rcol = V3.rays.geometry.attributes.color;
+  let nr = 0;
+  if (hasF) {
+    const fx = c[F * 4], fz = c[F * 4 + 1], h = c[F * 4 + 2], fy = frame.elev && frame.elev.length ? frame.elev[F] : 0;
+    V3.focusMark.position.set(fx, fy + 0.2, fz); V3.focusMark.scale.setScalar(scale);
+    V3.ring.material.color.set(sel == null ? "#9aa6b5" : "#ffffff");
+    V3.focusMark.children[1].visible = camMode !== "chase";      // the beacon only helps from afar
+    if (showSensors && c[F * 4 + 3] === 0 && frame.focusRays.length) {
+      const A = track.rayAngles, R = track.rayLength;
+      for (let j = 0; j < A.length && j < 64; j++) {
+        const d = frame.focusRays[j], a = h + A[j];
+        ra.setXYZ(2 * j, fx, fy + 1, fz); ra.setXYZ(2 * j + 1, fx + Math.cos(a) * d, fy + 1, fz + Math.sin(a) * d);
+        col.setHSL(Math.min(1, d / R) * 130 / 360, 0.9, 0.6);
+        rcol.setXYZ(2 * j, col.r, col.g, col.b); rcol.setXYZ(2 * j + 1, col.r, col.g, col.b); nr++;
+      }
+    }
+    if (camMode === "chase") {
+      const fwd = new THREE.Vector3(Math.cos(h), 0, Math.sin(h));
+      const want = new THREE.Vector3(fx, fy, fz).addScaledVector(fwd, -16).add(new THREE.Vector3(0, 6.5, 0));
+      const look = new THREE.Vector3(fx, fy + 1.5, fz).addScaledVector(fwd, 12);
+      const ch = V3.chase, kk = ch.init ? 0.08 : 1;
+      ch.pos.lerp(want, kk); ch.look.lerp(look, kk); ch.init = true;
+      camera.position.copy(ch.pos); camera.lookAt(ch.look);
+    }
+  }
+  V3.rays.geometry.setDrawRange(0, nr * 2); ra.needsUpdate = rcol.needsUpdate = true;
+  if (camMode !== "chase") controls.update();
+  V3.renderer.render(V3.scene, camera);
+}
+function setView(mode) {
+  viewMode = mode;
+  try { localStorage.setItem("viewMode", mode); } catch (e) {}
+  for (const b of $("viewSeg").children) b.classList.toggle("on", b.dataset.view === mode);
+  const is3 = mode === "3d";
+  $("view3d").classList.toggle("on", is3); $("race").style.display = is3 ? "none" : "";
+  $("camSeg").classList.toggle("on", is3); $("view3dHint").classList.toggle("on", is3);
+  $("clickHint").style.display = is3 ? "none" : "";
+  if (!is3) { camEasing = 0; setTimeout(resize, 0); }
+  if (is3) {
+    if (!V3.ready) init3d();
+    else { resize3d(); if (!V3.raf) { V3.raf = true; requestAnimationFrame(render3d); } }
+  }
+}
+$("viewSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setView(b.dataset.view); });
+$("camSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setCam(b.dataset.cam, true); });
+new ResizeObserver(() => resize3d()).observe($("canvasWrap"));
+
+// ================================================================ TORCS view (real game graphics via noVNC)
+let v3dHidden = false, v3dKey = "";
+function watch3d(opts) { v3dHidden = false; return post({ cmd: "watch3d", ...opts }); }
+function update3d(v) {
+  const box = $("v3dBox");
+  if (!v || v.state === "idle" || v3dHidden) { box.classList.remove("show"); return; }
+  box.classList.add("show");
+  // (re)load the noVNC page once the 3D container is up (it may not answer while it is starting)
+  const fr = $("v3dFrame"), want = v.state === "starting" ? "" : v.url;
+  if (fr.dataset.src !== want) { fr.dataset.src = want; fr.src = want || "about:blank"; }
+  $("v3dLink").href = v.url;
+  const st = v.state === "racing"
+    ? (v.status === "racing" ? `driving · lap ${Math.min(v.lap, v.lapsTotal)}/${v.lapsTotal} · ${v.raceTime.toFixed(1)} s · ${v.speed} km/h · ${v.progress} m`
+                             : `${v.status} after ${v.progress} m`) + (v.lapTimes && v.lapTimes.length ? ` · laps ${v.lapTimes.map(x => x.toFixed(2)).join(" + ")} s` : "")
+    : v.state === "starting" ? (v.note || "starting…") : v.state === "error" ? "⚠ " + v.note : v.note || v.state;
+  const key = v.label + st;
+  if (key !== v3dKey) { v3dKey = key; $("v3dText").textContent = `${v.label} · ${v.track} — ${st}`; $("v3dText").title = $("v3dText").textContent; }
+  $("v3dStop").disabled = !(v.state === "racing" || v.state === "starting");
+}
+$("v3dClose").onclick = () => { v3dHidden = true; $("v3dBox").classList.remove("show"); };
+$("v3dStop").onclick = () => post({ cmd: "stop3d" });
+$("v3dSize").onclick = () => $("v3dBox").classList.toggle("big");
+$("btn3dBest").onclick = () => watch3d({ best: true, gen: viewGen || null });
+
 // ================================================================ controls
 $("btnRun").onclick = () => post({ cmd: "toggle_run" });
 $("btnGen1").onclick = () => post({ cmd: "run_gens", n: 1 });
@@ -1651,6 +1968,7 @@ for (const b of $("speedSeg").children) b.onclick = () => post({ cmd: "speed", v
 $("trackSel").onchange = () => {
   const name = $("trackSel").value;
   if (frame && frame.mode === "replay") {          // generalisation test: re-run this replay on another track
+    if (name === "__rotate__") { flash("pick a track to re-race this replay on"); return; }
     replayTrackOverride = name;
     const g = frame.replayGen || history.length;
     if (frame.replayKind === "generation") watchGen(g);
@@ -1680,10 +1998,11 @@ window.addEventListener("keydown", e => {
   else if (e.key === "Escape") selectCar(null);
   else if (e.key === "s") $("btnSensors").click();
   else if (e.key === "f") $("btnFollow").click();
+  else if (e.key === "v") setView(viewMode === "3d" ? "2d" : "3d");
 });
 
 (async function init() {
-  renderColorLegend(); renderScaleSeg();
+  renderColorLegend(); renderScaleSeg(); setCam(camMode); setView(viewMode);
   await loadTrack(); await loadConfig(); await loadHistory();
   resize(); connect(); requestAnimationFrame(draw);
 })();
