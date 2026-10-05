@@ -9,7 +9,7 @@ import time
 
 import numpy as np
 
-from evoracing.torcs.client import Action, TorcsClient, auto_gear
+from simulation.client import Action, TorcsClient, auto_gear
 
 
 def simple_driver(s: dict, gear: int) -> Action:

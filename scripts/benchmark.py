@@ -8,8 +8,8 @@ import argparse
 import threading
 import time
 
-from evoracing.torcs import pool
-from evoracing.torcs.client import TorcsClient
+from simulation import pool
+from simulation.client import TorcsClient
 from scripts.drive_demo import simple_driver
 
 

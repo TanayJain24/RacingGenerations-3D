@@ -1,0 +1,1692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolutionary Racing Lab</title>
+<style>
+  :root {
+    --bg: #080b10;
+    --panel: #0f141b;
+    --panel-2: #141b24;
+    --line: #1f2833;
+    --text: #d7dee8;
+    --muted: #7a8696;
+    --faint: #4a5563;
+    --accent: #4cc9ff;
+    --accent-2: #8b7bff;
+    --good: #46e08a;
+    --warn: #ffb547;
+    --bad: #ff5d5d;
+    --asphalt: #161d26;
+    --edge: #556273;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); }
+  body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+
+  header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { margin: 0; font: 600 13px/1 var(--mono); letter-spacing: .22em; white-space: nowrap; }
+  header h1 span { color: var(--accent); }
+  #message { flex: 1; color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { font: 600 11px/1 var(--mono); padding: 5px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); letter-spacing: .08em; white-space: nowrap; }
+  .pill.live { color: var(--good); border-color: #1f5a3a; }
+  .pill.turbo { color: var(--warn); border-color: #5a4419; }
+  .pill.replay { color: var(--accent); border-color: #1d4a60; }
+
+  main { display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
+  #stage { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: 1fr auto; }
+  #canvasWrap { position: relative; min-height: 0; }
+  canvas#race { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+
+  .overlay { position: absolute; font-family: var(--mono); pointer-events: none; }
+  #genBadge { top: 16px; left: 18px; }
+  #genBadge .label { color: var(--muted); font-size: 11px; letter-spacing: .2em; }
+  #genBadge .value { font-size: 44px; font-weight: 600; line-height: 1; }
+  #genBadge .sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  #legend { top: 16px; right: 18px; text-align: right; font-size: 12px; max-width: 46%; }
+  #colorBox { position: absolute; right: 18px; top: 16px; width: 300px; background: #0b1016dd; border: 1px solid var(--line);
+              border-radius: 8px; padding: 10px 12px; font: 11px/1.5 var(--mono); }
+  #colorBox .ttl { color: var(--muted); letter-spacing: .14em; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  #colorBox .seg button { padding: 5px 0; font-size: 10.5px; }
+  #colorLegend { margin-top: 8px; color: var(--muted); }
+  #colorLegend .item { display: flex; align-items: center; gap: 7px; }
+  #colorLegend .sw { width: 11px; height: 11px; border-radius: 3px; flex: 0 0 auto; }
+  #colorLegend .grad { height: 8px; border-radius: 4px; margin: 4px 0 2px; }
+  #colorLegend .ends { display: flex; justify-content: space-between; }
+  #colorBox.hidden { display: none; }
+  #legend div { margin-bottom: 4px; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 8px; vertical-align: -1px; }
+  #trackName { bottom: 12px; left: 18px; color: var(--faint); font-size: 11px; }
+  #clickHint { bottom: 12px; right: 18px; color: var(--faint); font-size: 11px; }
+
+  #browser { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 16px; display: grid; gap: 8px; }
+  .brow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brow label { color: var(--muted); font: 11px var(--mono); letter-spacing: .12em; white-space: nowrap; }
+  .brow input[type=range] { flex: 1; accent-color: var(--accent); min-width: 80px; }
+  #genSummary { color: var(--muted); font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  #genSummary b { color: var(--text); font-weight: 600; }
+  .stripWrap { position: relative; flex: 1; min-width: 0; }
+  #strip { display: flex; gap: 4px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; scrollbar-color: #2a3441 transparent; }
+  .gtile { flex: 0 0 auto; min-width: 46px; height: 46px; padding: 4px 6px 0; display: flex; flex-direction: column; align-items: center;
+           justify-content: space-between; position: relative; overflow: hidden; font-family: var(--mono); }
+  .gtile .g { font: 600 14px var(--mono); line-height: 1.1; }
+  .gtile .f { font-size: 9.5px; color: var(--muted); }
+  .gtile .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #46e08a33; pointer-events: none; }
+  .gtile.sel { border-color: var(--accent); background: #123047; color: #bfe9ff; box-shadow: 0 0 0 1px var(--accent) inset; }
+  .gtile:hover .g { color: var(--accent); }
+  #btnLive { height: 46px; padding: 0 14px; font: 600 12px var(--mono); letter-spacing: .06em; flex: 0 0 auto; }
+  #btnLive.isLive { color: var(--good); border-color: #1f5a3a; background: #0f2a1d; }
+  #btnLive.goLive { color: #0b1016; background: var(--good); border-color: var(--good); }
+  .goto { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+  .goto input { width: 64px; padding: 5px 6px; font-family: var(--mono); cursor: text; }
+  .goto button { padding: 5px 9px; }
+  #kindSeg { width: 210px; flex: 0 0 auto; }
+  #replayRow { display: none; }
+  #replayRow.show { display: flex; }
+  #replayTitle { color: var(--accent); font: 600 11px var(--mono); letter-spacing: .06em; white-space: nowrap; }
+  #timeLabel { font: 11px var(--mono); color: var(--muted); min-width: 92px; text-align: right; }
+
+  aside { border-left: 1px solid var(--line); background: var(--panel); display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1 1 auto; border: 0; border-radius: 0; background: transparent; padding: 11px 6px; color: var(--muted); font: 600 10.5px var(--mono); letter-spacing: .06em; border-bottom: 2px solid transparent; }
+  .tabs button:hover { background: var(--panel-2); color: var(--text); }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .tabwrap { min-height: 0; display: grid; }
+  .tab { overflow-y: auto; padding: 14px 16px 24px; display: none; min-height: 0; }
+  .tab.on { display: block; }
+
+  section { margin-bottom: 18px; }
+  h2 { font: 600 10.5px/1 var(--mono); letter-spacing: .2em; color: var(--muted); margin: 0 0 10px; text-transform: uppercase; display: flex; justify-content: space-between; gap: 8px; }
+  h2 small { letter-spacing: 0; text-transform: none; color: var(--faint); font-weight: 400; text-align: right; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .stat { background: var(--panel-2); padding: 8px 10px; }
+  .stat .k { color: var(--muted); font-size: 10.5px; letter-spacing: .06em; }
+  .stat .v { font: 600 17px/1.25 var(--mono); font-variant-numeric: tabular-nums; }
+  .v.accent { color: var(--accent); } .v.good { color: var(--good); }
+
+  .chart { position: relative; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
+  .chart canvas { display: block; width: 100%; cursor: crosshair; }
+  .tip { position: absolute; pointer-events: none; background: #0b1016ee; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: 11px/1.45 var(--mono); white-space: nowrap; display: none; z-index: 2; }
+  .chartLegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font: 11px var(--mono); color: var(--muted); }
+  .chartLegend i { display: inline-block; width: 12px; height: 2px; vertical-align: 3px; margin-right: 5px; }
+
+  .meters { display: grid; grid-template-columns: 116px 1fr 66px; gap: 6px 8px; align-items: center; font: 11px var(--mono); }
+  .meters .name { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meters .val { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar { position: relative; height: 8px; background: #0a0e13; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
+  .bar b { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .bar.center::after { content: ""; position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--faint); }
+
+  .row { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  button, select, input[type=number] {
+    font: 500 12px var(--sans); color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 5px; padding: 7px 10px; cursor: pointer;
+  }
+  button { white-space: nowrap; }
+  button:hover { border-color: #33414f; background: #18212c; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: #123047; border-color: #1d4a68; color: #bfe9ff; }
+  button.primary:hover { background: #163a56; }
+  button.on { border-color: #1d4a68; color: var(--accent); }
+  button.grow { flex: 1; }
+  button.icon { padding: 6px 9px; font-family: var(--mono); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 6px 0; flex: 1; font-family: var(--mono); font-size: 11px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: #123047; color: #bfe9ff; }
+  select { width: 100%; }
+  .field { display: grid; grid-template-columns: 1fr 92px; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+  .field input { width: 100%; font-family: var(--mono); cursor: text; }
+  .hint { color: var(--faint); font-size: 11px; margin-top: 6px; }
+  kbd { font: 10px var(--mono); border: 1px solid var(--line); border-radius: 3px; padding: 1px 4px; color: var(--muted); }
+  .sublabel { color: var(--muted); font: 11px var(--mono); letter-spacing: .1em; margin: 10px 0 6px; }
+
+  table { width: 100%; border-collapse: collapse; font: 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+  th { text-align: right; color: var(--muted); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; padding: 5px 6px; border-bottom: 1px solid #151c25; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #151d27; }
+  tbody tr.sel { background: #10273a; }
+  td .mini { padding: 2px 6px; font-size: 10.5px; }
+
+  .carHead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; }
+  .carHead .title { font: 600 18px var(--mono); }
+  .chip { font: 600 10px var(--mono); letter-spacing: .08em; padding: 3px 7px; border-radius: 99px; border: 1px solid var(--line); text-transform: uppercase; }
+  .chip.racing { color: var(--good); border-color: #1f5a3a; } .chip.finished { color: var(--accent); border-color: #1d4a60; }
+  .chip.crashed { color: var(--bad); border-color: #5a1f1f; } .chip.stuck, .chip.wrong, .chip.timeout { color: var(--warn); border-color: #5a4419; }
+  .carMeta { color: var(--muted); font: 11px/1.6 var(--mono); margin-bottom: 12px; }
+  .decision { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; font: 12px/1.6 var(--mono); margin-bottom: 10px; }
+  .decision b { color: var(--accent); font-weight: 600; }
+  #netCanvas { width: 100%; display: block; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
+  .lb { max-height: 280px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .lb td, .lb th { padding: 4px 6px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+
+  .term { display: grid; grid-template-columns: 26px 1fr 84px; gap: 4px 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .term .sign { font: 700 15px var(--mono); text-align: center; line-height: 28px; border-radius: 5px; }
+  .term .sign.p { color: var(--good); background: #46e08a14; } .term .sign.m { color: var(--bad); background: #ff5d5d14; }
+  .term .tname { font: 600 12.5px var(--mono); text-transform: capitalize; }
+  .term .per { color: var(--muted); font: 11px var(--mono); }
+  .term .desc { grid-column: 2 / 4; color: var(--muted); font-size: 12px; }
+  .term input { width: 100%; font-family: var(--mono); cursor: text; }
+  .formula { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 11.5px/1.75 var(--mono); }
+  .formula .g { color: var(--good); } .formula .r { color: var(--bad); }
+
+  .cards { display: grid; gap: 6px; }
+  .card { text-align: left; padding: 9px 11px; border-radius: 6px; white-space: normal; line-height: 1.4; }
+  .card b { display: block; font: 600 12px var(--mono); margin-bottom: 2px; }
+  .card span { color: var(--muted); font-size: 11.5px; }
+  .card.on { border-color: var(--accent); background: #10273a; }
+  .card.current::after { content: "running"; float: right; margin-top: -34px; font: 600 9.5px var(--mono); color: var(--good);
+                         border: 1px solid #1f5a3a; border-radius: 99px; padding: 2px 6px; }
+  #archiveCanvas { width: 100%; display: block; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  .poetRow { display: grid; grid-template-columns: 1fr 70px 52px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #151c25; font: 11px var(--mono); }
+  .poetRow .diff { height: 6px; background: #0a0e13; border-radius: 3px; overflow: hidden; border: 1px solid var(--line); }
+  .poetRow .diff b { display: block; height: 100%; background: linear-gradient(90deg, #46e08a, #ffb547, #ff5d5d); }
+  .events { font: 11px/1.6 var(--mono); color: var(--muted); max-height: 160px; overflow-y: auto; }
+  .gt td.ok { color: var(--good); } .gt td.bad { color: var(--bad); }
+  .tchips { display: flex; gap: 4px; }
+  .tchips button { padding: 4px 8px; font: 11px var(--mono); }
+  .tchips button.on { border-color: var(--accent); color: var(--accent); }
+  .lab-hidden { display: none; }
+
+  @media (max-width: 1000px) {
+    body { overflow: auto; }
+    main { grid-template-columns: 1fr; }
+    #stage { height: 75vh; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .brow { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>EVOLUTIONARY <span>RACING</span></h1>
+  <div id="message">Connecting…</div>
+  <span id="modePill" class="pill">—</span>
+</header>
+
+<main>
+  <div id="stage">
+    <div id="canvasWrap">
+      <canvas id="race"></canvas>
+      <div id="genBadge" class="overlay">
+        <div class="label" id="badgeLabel">GENERATION</div>
+        <div class="value" id="badgeGen">1</div>
+        <div class="sub" id="badgeSub"></div>
+      </div>
+      <div id="legend" class="overlay"></div>
+      <div id="colorBox">
+        <div class="ttl"><span>CAR COLOUR MEANS</span></div>
+        <div class="seg" id="colorSeg">
+          <button data-mode="performance" title="rank by current score">Performance</button>
+          <button data-mode="origin" title="how evolution created the car">Origin</button>
+          <button data-mode="family" title="children inherit their parent's colour">Family</button>
+          <button data-mode="speed" title="current speed">Speed</button>
+        </div>
+        <div id="colorLegend"></div>
+      </div>
+      <div id="trackName" class="overlay"></div>
+      <div id="clickHint" class="overlay">click any car to look inside its brain</div>
+    </div>
+
+    <div id="browser">
+      <div class="brow">
+        <label title="Click a generation to replay all of its cars exactly as they raced">WATCH<br>GEN</label>
+        <div class="stripWrap"><div id="strip"></div></div>
+        <button id="btnLive" title="Back to live training (L)">● LIVE</button>
+      </div>
+      <div class="brow">
+        <span id="genSummary">Generation 1 is racing. Once it finishes, a numbered tile appears above — click any tile to replay that whole generation.</span>
+        <span class="goto">go to gen <input id="gotoGen" type="number" min="1" placeholder="#"><button id="btnGoto" class="primary">▶ Watch</button></span>
+      </div>
+      <div class="brow" id="replayRow">
+        <span id="replayTitle"></span>
+        <button class="icon" id="rpRestart" title="restart">⏮</button>
+        <button class="icon" id="rpPause" title="pause / play (P)">⏸</button>
+        <input id="timeSlider" type="range" min="0" max="60" step="0.1" value="0">
+        <span id="timeLabel">0.0 / 0.0 s</span>
+        <div class="tchips" id="trackChips"></div>
+        <div class="seg" id="kindSeg">
+          <button data-kind="generation" title="every car of this generation">All cars</button>
+          <button data-kind="best" title="only the best car of this generation">Best only</button>
+          <button data-kind="compare" title="best drivers of several generations side by side (C)">Compare</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="tabs">
+      <button data-tab="overview" class="on">OVERVIEW</button>
+      <button data-tab="gens">GENERATIONS</button>
+      <button data-tab="car">CAR</button>
+      <button data-tab="rewards">REWARDS</button>
+      <button data-tab="lab">LAB</button>
+    </div>
+    <div class="tabwrap">
+
+    <!-- ===================== OVERVIEW ===================== -->
+    <div class="tab on" id="tab-overview">
+      <section>
+        <div class="stats">
+          <div class="stat"><div class="k">Cars on track</div><div class="v" id="sPop">—</div></div>
+          <div class="stat"><div class="k">Racing / finished</div><div class="v" id="sAlive">—</div></div>
+          <div class="stat"><div class="k">Best fitness (last gen)</div><div class="v accent" id="sBest">—</div></div>
+          <div class="stat"><div class="k">Avg fitness (last gen)</div><div class="v" id="sAvg">—</div></div>
+          <div class="stat"><div class="k">Best lap (last gen)</div><div class="v good" id="sLap">—</div></div>
+          <div class="stat"><div class="k">Avg lap (last gen)</div><div class="v" id="sAvgLap">—</div></div>
+          <div class="stat"><div class="k">Completion rate</div><div class="v" id="sComp">—</div></div>
+          <div class="stat"><div class="k">Record lap (all time)</div><div class="v good" id="sRecord">—</div></div>
+        </div>
+      </section>
+      <section>
+        <h2>Fitness <small>click a point to replay that generation</small></h2>
+        <div class="row" style="justify-content:flex-end;margin:-4px 0 6px"><div class="seg" id="scaleSeg" style="width:150px">
+          <button data-log="1" title="log-scale generation axis: early generations get more room">log gens</button>
+          <button data-log="0" title="every generation gets the same width">linear</button>
+        </div></div>
+        <div class="chart"><canvas id="fitChart" height="150"></canvas><div class="tip" id="fitTip"></div></div>
+        <div class="chartLegend">
+          <span><i style="background:var(--accent)"></i>best</span>
+          <span><i style="background:#5b6878"></i>average</span>
+          <span><i style="background:#46e08a55;height:8px"></i>% finished</span>
+        </div>
+      </section>
+      <section>
+        <h2>Best lap time <small>seconds, lower is better</small></h2>
+        <div class="chart"><canvas id="lapChart" height="90"></canvas><div class="tip" id="lapTip"></div></div>
+      </section>
+      <section>
+        <h2>Evolution</h2>
+        <div class="row">
+          <button id="btnRun" class="primary grow">Pause</button>
+          <button id="btnGen1" class="grow">+1 gen</button>
+          <button id="btnGen10" class="grow">+10</button>
+          <button id="btnGen100" class="grow">+100</button>
+        </div>
+        <div class="sublabel">SIM SPEED</div>
+        <div class="seg" id="speedSeg">
+          <button data-v="0.5">½×</button><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="4">4×</button>
+          <button data-v="8">8×</button><button data-v="16">16×</button><button data-v="0">MAX</button>
+        </div>
+        <div class="hint">Speed applies to live training and to replays. +N gens and MAX train as fast as the CPU allows.</div>
+      </section>
+      <section>
+        <h2>Track</h2>
+        <select id="trackSel"></select>
+        <div class="hint">During live training: changes the training track (the population is kept). While watching a replay: re-runs that replay on the chosen track, to test whether the drivers generalise.</div>
+      </section>
+      <section>
+        <h2>View</h2>
+        <div class="row">
+          <button id="btnSensors" class="grow on">Sensors</button>
+          <button id="btnTrails" class="grow on">Trails</button>
+          <button id="btnFollow" class="grow">Follow car</button>
+        </div>
+      </section>
+      <section>
+        <h2>Evolution settings</h2>
+        <div class="field">Population <input type="number" id="cPop" min="4" max="1000" step="10"></div>
+        <div class="field">Elite (kept unchanged) <input type="number" id="cElite" min="0" step="1"></div>
+        <div class="field">Mutation rate <input type="number" id="cMutRate" min="0" max="1" step="0.01"></div>
+        <div class="field">Mutation strength <input type="number" id="cMutStr" min="0" step="0.01"></div>
+        <div class="field">Crossover rate <input type="number" id="cCross" min="0" max="1" step="0.05"></div>
+        <div class="field">Laps per race <input type="number" id="cLaps" min="1" max="10" step="1"></div>
+        <div class="field">Time limit (s) <input type="number" id="cTime" min="5" step="5"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnApply" class="primary grow">Apply</button>
+          <button id="btnReset" class="grow">Reset population</button>
+        </div>
+        <div class="row">
+          <button id="btnSave" class="grow">Save run</button>
+          <button id="btnLoad" class="grow">Load run</button>
+        </div>
+        <div class="hint" id="netDesc"></div>
+      </section>
+      <div class="hint">
+        <kbd>Space</kbd> pause/resume training · <kbd>←</kbd><kbd>→</kbd> watch previous / next generation ·
+        <kbd>P</kbd> pause replay · <kbd>L</kbd> live · <kbd>C</kbd> compare · <kbd>Esc</kbd> deselect car · <kbd>S</kbd> sensors · <kbd>F</kbd> follow
+      </div>
+    </div>
+
+    <!-- ===================== GENERATIONS ===================== -->
+    <div class="tab" id="tab-gens">
+      <h2>Every generation <small>row = watch all its cars · ★ = only its best</small></h2>
+      <table>
+        <thead><tr><th>Gen</th><th>Best</th><th>Avg</th><th>Finished</th><th>Best lap</th><th></th></tr></thead>
+        <tbody id="genTable"></tbody>
+      </table>
+      <div class="hint" id="genEmpty">No finished generations yet — the first one is racing now.</div>
+    </div>
+
+    <!-- ===================== CAR ===================== -->
+    <div class="tab" id="tab-car">
+      <div id="carBody"></div>
+      <section>
+        <h2>What it sees <small>neural-network inputs</small></h2>
+        <div class="meters" id="inputs"></div>
+      </section>
+      <section>
+        <h2>Its brain <small id="netInfo"></small></h2>
+        <canvas id="netCanvas" height="340"></canvas>
+        <div class="chartLegend">
+          <span><i style="background:#ff9f43;height:3px"></i>pushes positive</span>
+          <span><i style="background:#4c9bff;height:3px"></i>pushes negative</span>
+          <span>line = weight × signal · node = activation</span>
+        </div>
+      </section>
+      <section>
+        <h2>What it chooses <small>network outputs</small></h2>
+        <div class="decision" id="decision">—</div>
+        <div class="meters" id="outputs"></div>
+      </section>
+      <section>
+        <h2>Its score <small id="scoreNote"></small></h2>
+        <div class="meters" id="score"></div>
+      </section>
+      <section>
+        <h2>Leaderboard <small>click a row to inspect that car</small></h2>
+        <div class="lb"><table><thead><tr><th>#</th><th>Car</th><th>Status</th><th>Progress</th><th>Fitness</th></tr></thead><tbody id="lbBody"></tbody></table></div>
+      </section>
+    </div>
+
+    <!-- ===================== LAB ===================== -->
+    <div class="tab" id="tab-lab">
+      <section>
+        <h2>Algorithm <small>how the next generation is made</small></h2>
+        <div class="cards" id="algoCards"></div>
+        <div class="row" style="margin-top:8px"><button id="btnAlgo" class="primary grow" disabled>Start a new run with this algorithm</button></div>
+        <div class="hint" id="algoHint">Switching algorithm starts a fresh run at generation 1. Use “Save run” (Overview) first if you want to keep this one.</div>
+      </section>
+      <section>
+        <h2>Training tracks <small>keeps the current population</small></h2>
+        <div class="cards" id="modeCards"></div>
+        <div id="randomOpts" style="margin-top:8px">
+          <div class="field">New tracks per generation <input type="number" id="tpg" min="1" max="6" step="1"></div>
+          <div class="field">Difficulty (0 easy – 1 hard) <input type="number" id="tdiff" min="0" max="1" step="0.05"></div>
+        </div>
+        <div class="row" style="margin-top:6px"><button id="btnMode" class="primary grow">Apply</button></div>
+        <div class="hint" id="curTracks"></div>
+      </section>
+      <section id="meSection" class="lab-hidden">
+        <h2>MAP-Elites archive <small>best driver for every style · click a cell to watch it</small></h2>
+        <div class="chart"><canvas id="archiveCanvas" height="230"></canvas><div class="tip" id="archTip"></div></div>
+        <div class="chartLegend" id="archLegend"></div>
+        <div class="row" style="margin-top:8px"><button id="btnStyles" class="primary grow">Race 6 different driving styles</button></div>
+      </section>
+      <section id="neatSection" class="lab-hidden">
+        <h2>NEAT species <small>colour = family colour mode</small></h2>
+        <div id="speciesList" class="meters"></div>
+        <div class="chart" style="margin-top:10px"><canvas id="neatChart" height="110"></canvas></div>
+        <div class="chartLegend"><span><i style="background:var(--accent)"></i>species</span><span><i style="background:var(--warn)"></i>avg hidden neurons</span><span><i style="background:#8b7bff"></i>avg connections ÷ 10</span></div>
+      </section>
+      <section id="layersSection" class="lab-hidden">
+        <h2>Brain shapes <small>layers & neurons are evolving</small></h2>
+        <div id="shapeList" class="meters"></div>
+        <div class="chart" style="margin-top:10px"><canvas id="layersChart" height="110"></canvas></div>
+        <div class="chartLegend"><span><i style="background:#ffb547"></i>avg hidden layers</span><span><i style="background:#4cc9ff"></i>avg hidden neurons ÷ 10</span><span><i style="background:#8b7bff"></i>different shapes ÷ 10</span></div>
+        <div class="hint" id="layerMutations"></div>
+      </section>
+      <section id="poetSection" class="lab-hidden">
+        <h2>POET curriculum <small id="poetNext"></small></h2>
+        <div id="poetActive"></div>
+        <div class="chart" style="margin-top:10px"><canvas id="poetChart" height="100"></canvas></div>
+        <div class="chartLegend"><span><i style="background:#ff5d5d"></i>hardest track so far (difficulty frontier)</span></div>
+        <div class="sublabel">EVENTS</div>
+        <div class="events" id="poetEvents"></div>
+      </section>
+      <section>
+        <h2>Generalisation test <small>does it drive, or did it memorise?</small></h2>
+        <div class="row">
+          <button id="btnTest" class="primary grow">Test the best driver on 9 tracks</button>
+        </div>
+        <div class="hint">Races the best driver ever (or the generation picked in the browser) alone on the 5 built-in tracks and 4 tracks generated just for this test.</div>
+        <div id="testOut"></div>
+      </section>
+    </div>
+
+    <!-- ===================== REWARDS ===================== -->
+    <div class="tab" id="tab-rewards">
+      <section>
+        <h2>How drivers are scored</h2>
+        <div style="color:var(--muted);font-size:12px;margin-bottom:10px">
+          When a race ends every car gets a <b style="color:var(--text)">fitness score</b>: the sum of the terms below.
+          The highest scorers become the parents of the next generation, so these weights define what "good driving" means.
+        </div>
+        <div class="formula" id="formula"></div>
+      </section>
+      <section>
+        <h2>Reward terms <small>edit a weight, then apply</small></h2>
+        <div id="terms"></div>
+        <div class="row" style="margin-top:10px">
+          <button id="btnApplyRewards" class="primary grow">Apply weights (from the next generation)</button>
+          <button id="btnResetRewards" title="put every reward weight back to its original value">↺ Reset to defaults</button>
+        </div>
+        <div class="hint" id="rewardsChanged"></div>
+      </section>
+      <section>
+        <h2>Race rules</h2>
+        <div class="meters" id="rules" style="grid-template-columns:96px 1fr"></div>
+      </section>
+      <section>
+        <h2>Worked example <small>with the current weights</small></h2>
+        <div class="formula" id="example"></div>
+      </section>
+      <section>
+        <h2>Where the points came from <small>best car of each generation</small></h2>
+        <div class="chart"><canvas id="mixChart" height="160"></canvas></div>
+        <div class="chartLegend" id="mixLegend"></div>
+      </section>
+      <section>
+        <h2>Last generation <small>best car vs population average</small></h2>
+        <div class="meters" id="lastMix"></div>
+      </section>
+    </div>
+
+    </div>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (x, d = 0) => x == null ? "—" : Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const post = cmd => fetch("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cmd) })
+  .then(r => r.json()).then(r => { if (!r.ok) flash(r.error); return r; });
+const flash = msg => { $("message").textContent = "⚠ " + msg; };
+const STATUS = ["racing", "crashed", "stuck", "wrong way", "finished", "timeout"];
+const STATUS_COLOR = ["#46e08a", "#ff5d5d", "#ffb547", "#ffb547", "#4cc9ff", "#7a8696"];
+const COMP_COLORS = { progress: "#4cc9ff", laps: "#46e08a", time: "#e8e05a", speed: "#8b7bff", crash: "#ff5d5d", stuck: "#ffb547", steering: "#ff8fab", brake: "#e05a8a" };
+const COMP_NAMES = { progress: "progress", laps: "lap bonus", time: "time bonus", speed: "avg speed", crash: "crash", stuck: "stuck/wrong way", steering: "steering", brake: "braking" };
+
+let track = null, frame = null, history = [], cfg = null, terms = [], rules = null, inputNames = [];
+let lastGenVersion = -1, lastSelectVersion = -1, trackName = null;
+let showSensors = true, showTrails = true, follow = false;
+let trails = [], trailKey = "";
+let viewGen = 0;              // generation picked in the browser (0 = follow the latest)
+let net = null, netCar = -1, netLoading = false;
+let activeTab = "overview";
+let fitDefaults = {};
+let lastKind = null, lastAlgo = null, lab = null, algoInfo = {}, curricula = {}, pickedAlgo = null, pickedMode = null, algoConfirm = false;
+const ALGO_SHORT = { ga: "genetic algorithm", map_elites: "MAP-Elites", neat: "NEAT", layers: "layer evolution" };
+const cam = { x: 0, y: 0, s: 1 };
+let camEasing = 0;
+
+// ================================================================ data
+async function loadTrack() {
+  track = await fetch("/api/track").then(r => r.json());
+  trackName = track.name;
+  $("trackName").textContent = track.name.toUpperCase() + " · " + track.description + " · " + Math.round(track.length) + " m";
+  const sel = $("trackSel");
+  if (!sel.options.length) for (const t of track.tracks) sel.add(new Option(t.name + " — " + t.description, t.name));
+  if (!frame || frame.mode === "train") sel.value = track.name;
+  trackPath = null; trails = [];
+}
+async function loadHistory() {
+  history = (await fetch("/api/history").then(r => r.json())).history;
+  viewGen = Math.min(viewGen, history.length);
+  renderStrip(); updateGenPick(); drawCharts(); updateStats(); renderGenTable(); renderRewardsHistory();
+}
+async function loadConfig() {
+  const c = await fetch("/api/config").then(r => r.json());
+  cfg = c.config; terms = c.fitnessTerms; rules = c.rules; inputNames = c.inputNames;
+  $("cPop").value = cfg.evolution.population; $("cElite").value = cfg.evolution.elite;
+  $("cMutRate").value = cfg.evolution.mutation_rate; $("cMutStr").value = cfg.evolution.mutation_strength;
+  $("cCross").value = cfg.evolution.crossover_rate; $("cLaps").value = cfg.race.laps; $("cTime").value = cfg.race.max_time;
+  $("netDesc").textContent = "Network: " + c.network;
+  algoInfo = c.algorithms || {}; curricula = c.curricula || {};
+  fitDefaults = c.fitnessDefaults || {};
+  renderRewards();
+  markChangedRewards();
+}
+async function loadNet(car) {
+  netCar = car; netLoading = true;
+  try { net = await fetch("/api/network?car=" + car).then(r => r.json()); } finally { netLoading = false; }
+}
+
+function connect() {
+  const es = new EventSource("/api/stream");
+  es.onmessage = e => onFrame(JSON.parse(e.data));
+  es.onerror = () => { $("message").textContent = "Disconnected — is main.py running? Retrying…"; };
+}
+
+function onFrame(f) {
+  const prev = frame; frame = f;
+  computeRanks();
+  if (f.track !== trackName) { trackName = f.track; loadTrack(); }
+  if (f.genVersion !== lastGenVersion) { lastGenVersion = f.genVersion; loadHistory(); if (activeTab === "lab") loadLab(); }
+  if (f.algorithm !== lastAlgo) { lastAlgo = f.algorithm; loadConfig(); }
+  if (f.selectVersion !== lastSelectVersion || (f.focus !== netCar && !netLoading)) { lastSelectVersion = f.selectVersion; loadNet(f.focus); }
+  const key = f.mode + ":" + f.generation + ":" + f.replayKind + ":" + f.replayGen + ":" + f.n;
+  if (key !== trailKey || (prev && f.time < prev.time - 0.01)) { trails = []; trailKey = key; }
+  pushTrails();
+  updateHud();
+  if (activeTab === "car") updateInspector();
+}
+
+// ================================================================ HUD
+function updateHud() {
+  const f = frame;
+  $("message").textContent = f.message;
+  const pill = $("modePill");
+  if (f.mode === "replay") { pill.className = "pill replay"; pill.textContent = f.replayPaused ? "REPLAY · PAUSED" : "REPLAY"; }
+  else if (!f.running) { pill.className = "pill"; pill.textContent = "TRAINING PAUSED"; }
+  else if (f.turbo) { pill.className = "pill turbo"; pill.textContent = f.turboUntil ? `TURBO → GEN ${f.turboUntil}` : "TURBO"; }
+  else { pill.className = "pill live"; pill.textContent = "LIVE " + f.speed + "×"; }
+
+  if (f.mode === "replay") {
+    $("badgeLabel").textContent = f.replayKind === "generation" ? "REPLAY · WHOLE GENERATION"
+      : f.replayKind === "compare" ? "REPLAY · GENERATIONS COMPARED"
+      : f.replayKind === "archive" ? "REPLAY · MAP-ELITES DRIVING STYLES" : "REPLAY · SINGLE DRIVER";
+    $("badgeGen").textContent = f.replayKind === "compare" ? "Gen vs Gen" : f.replayKind === "archive" ? "Styles" : "Gen " + f.replayGen;
+    $("badgeSub").textContent = (f.replayKind === "generation" ? `${f.alive} racing · ${f.finished} finished · ` : "")
+      + `t = ${f.time.toFixed(1)} s · live training (gen ${f.generation}) is paused`;
+  } else {
+    $("badgeLabel").textContent = "GENERATION · LIVE";
+    $("badgeGen").textContent = f.generation;
+    $("badgeSub").textContent = `${f.alive} racing · ${f.finished} finished · t = ${f.time.toFixed(1)} s` +
+      (f.raceCount > 1 ? ` · track ${f.raceIndex} of ${f.raceCount}` : "") + ` · ${ALGO_SHORT[f.algorithm] || f.algorithm}`;
+  }
+  const chips = $("trackChips");
+  if (f.mode === "replay" && f.raceCount > 1 && f.replayKind !== "compare" && f.replayKind !== "archive") {
+    const want = Array.from({ length: f.raceCount }, (_, k) => k + 1).join(",") + ":" + f.raceIndex;
+    if (chips.dataset.k !== want) {
+      chips.dataset.k = want;
+      chips.innerHTML = Array.from({ length: f.raceCount }, (_, k) =>
+        `<button data-i="${k}" class="${k + 1 === f.raceIndex ? "on" : ""}" title="this generation raced ${f.raceCount} tracks">track ${k + 1}</button>`).join("");
+    }
+  } else if (chips.innerHTML) { chips.innerHTML = ""; chips.dataset.k = ""; }
+  const leg = $("legend");
+  if (labelColors()) {
+    leg.innerHTML = f.labels.map((l, i) => {
+      const lt = f.lapTimes[i], st = carStatus(i);
+      return `<div><span style="color:${f.colors[i]}">${l}</span> <span style="color:var(--muted)">${lt != null ? lt.toFixed(2) + " s" : STATUS[st]}</span><i style="background:${f.colors[i]}"></i></div>`;
+    }).join("");
+  } else leg.innerHTML = "";
+  $("colorBox").classList.toggle("hidden", labelColors());
+
+  $("btnRun").textContent = f.mode === "replay" ? "Resume training" : f.running ? "Pause" : "Run";
+  for (const b of $("speedSeg").children) b.classList.toggle("on", +b.dataset.v === f.speed);
+  $("sPop").textContent = f.n;
+  $("sAlive").textContent = f.alive + " / " + f.finished;
+  const live = $("btnLive");
+  live.className = f.mode === "replay" ? "goLive" : "isLive";
+  live.innerHTML = f.mode === "replay" ? `◀ BACK TO LIVE<br><span style="font-weight:400;font-size:10px">gen ${f.generation}</span>`
+                                       : `● LIVE<br><span style="font-weight:400;font-size:10px">gen ${f.generation}</span>`;
+  if (f.mode === "train" && (replayTrackOverride || $("trackSel").value !== f.track)) {
+    replayTrackOverride = null;
+    if (document.activeElement !== $("trackSel")) $("trackSel").value = f.track;
+  }
+  const replayingGen = f.mode === "replay" && f.replayKind !== "compare" ? f.replayGen : 0;
+  if (replayingGen !== viewGen || f.replayKind !== lastKind) { lastKind = f.replayKind; viewGen = replayingGen; markStrip(); updateGenPick(); }
+  for (const b of $("kindSeg").children) b.classList.toggle("on", b.dataset.kind === f.replayKind);
+
+  $("replayRow").classList.toggle("show", f.mode === "replay");
+  if (f.mode === "replay") {
+    $("replayTitle").textContent = f.replayKind === "generation" ? `GEN ${f.replayGen} · ALL ${f.n} CARS`
+      : f.replayKind === "compare" ? "COMPARISON" : f.replayKind === "archive" ? `ARCHIVE · ${f.n} STYLE${f.n > 1 ? "S" : ""}`
+      : `GEN ${f.replayGen} · ONE CAR`;
+    $("kindSeg").style.display = f.replayKind === "archive" ? "none" : "";
+    $("rpPause").textContent = f.replayPaused ? "▶" : "⏸";
+    const ts = $("timeSlider"), dur = f.replayDuration || 60;
+    ts.max = dur;
+    if (!seeking) { ts.value = f.time; $("timeLabel").textContent = f.time.toFixed(1) + " / " + dur.toFixed(1) + " s"; }
+  }
+}
+
+function updateStats() {
+  const h = history[history.length - 1];
+  if (!h) { for (const id of ["sBest", "sAvg", "sLap", "sAvgLap", "sComp", "sRecord"]) $(id).textContent = "—"; return; }
+  $("sBest").textContent = fmt(h.best_fitness);
+  $("sAvg").textContent = fmt(h.avg_fitness);
+  $("sLap").textContent = h.best_lap == null ? "—" : h.best_lap.toFixed(2) + " s";
+  $("sAvgLap").textContent = h.avg_lap == null ? "—" : h.avg_lap.toFixed(2) + " s";
+  $("sComp").textContent = Math.round(h.completion_rate * 100) + "%";
+  const laps = history.map(x => x.best_lap).filter(x => x != null);
+  $("sRecord").textContent = laps.length ? Math.min(...laps).toFixed(2) + " s" : "—";
+}
+
+// ================================================================ generation browser
+// viewGen = the generation being replayed (0 while watching live training)
+function renderStrip() {
+  const strip = $("strip");
+  const atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 30;
+  strip.innerHTML = history.map(h => `
+    <button class="gtile${h.generation === viewGen ? " sel" : ""}" data-gen="${h.generation}"
+      title="Generation ${h.generation}: ${Math.round(h.completion_rate * 100)}% finished · best lap ${h.best_lap == null ? "—" : h.best_lap.toFixed(2) + " s"} · click to watch all its cars">
+      <span class="fill" style="height:${Math.round(h.completion_rate * 100)}%"></span>
+      <span class="g">${h.generation}</span>
+      <span class="f">${h.best_lap == null ? Math.round(h.best_progress * 100) + "%" : h.best_lap.toFixed(1) + "s"}</span>
+    </button>`).join("");
+  if (atEnd) strip.scrollLeft = strip.scrollWidth;
+  $("gotoGen").max = history.length;
+}
+function markStrip() {
+  document.querySelectorAll(".gtile").forEach(t => t.classList.toggle("sel", +t.dataset.gen === viewGen));
+  const sel = document.querySelector(".gtile.sel");
+  if (sel) sel.scrollIntoView({ block: "nearest", inline: "nearest" });
+  document.querySelectorAll("#genTable tr").forEach(tr => tr.classList.toggle("sel", +tr.dataset.gen === viewGen));
+  drawCharts();
+}
+function updateGenPick() {
+  const n = history.length, h = history[viewGen - 1];
+  if (!n) return;
+  if (!h && frame && frame.mode === "replay") { $("genSummary").innerHTML = `<b>${frame.message}</b>`; return; }
+  if (!h) {
+    $("genSummary").innerHTML = `You're watching <b>live training</b>. Click a numbered tile above to replay that whole generation — ` +
+      `tiles show the generation number, its best lap (or how far the best car got) and a green fill for how many cars finished.`;
+    return;
+  }
+  const specs = h.tracks && h.tracks.length ? h.tracks : [h.track];
+  const other = frame && frame.mode === "replay" && !specs.includes(frame.track);
+  const trained = h.per_track && h.per_track.length ? h.per_track.map(t => t.name).join(" + ") : h.track;
+  const here = frame ? frame.trackName : h.track;
+  $("genSummary").innerHTML = (other
+    ? `<b>Generation ${h.generation} on a new track: ${here}</b> (it trained on ${trained}) — originally: `
+    : `<b>Replaying generation ${h.generation}</b> exactly as it raced on ${here}: `) +
+    `best fitness ${fmt(h.best_fitness)} · ${Math.round(h.completion_rate * 100)}% finished · ${Math.round(h.crash_rate * 100)}% crashed · ` +
+    `best lap ${h.best_lap == null ? "—" : h.best_lap.toFixed(2) + " s"}` +
+    (specs.length > 1 ? ` · it raced ${specs.length} tracks (switch with the track buttons below)` : "") + ` · training is paused`;
+}
+function pickGen(g) {
+  const n = history.length; if (!n) return;
+  watchGen(Math.max(1, Math.min(n, g)));
+}
+// Replays run on the generation's own track unless the user picks another track while watching
+let replayTrackOverride = null;
+function replayTrackFor(h) {
+  if (!replayTrackOverride || !h) return null;
+  const specs = h.tracks && h.tracks.length ? h.tracks : [h.track];
+  return specs.includes(replayTrackOverride) ? null : replayTrackOverride;
+}
+function watchGen(g) { viewGen = g; markStrip(); updateGenPick(); post({ cmd: "watch", kind: "generation", gen: g, track: replayTrackFor(history[g - 1]) }); }
+function watchBest(g) { viewGen = g; markStrip(); updateGenPick(); post({ cmd: "watch", kind: "best", gen: g, track: replayTrackFor(history[g - 1]) }); }
+function watchCompare() { post({ cmd: "watch", kind: "compare", track: replayTrackFor(history.at(-1)) }); }
+
+$("strip").addEventListener("click", e => { const t = e.target.closest(".gtile"); if (t) watchGen(+t.dataset.gen); });
+$("btnGoto").onclick = () => { const g = +$("gotoGen").value; if (g) pickGen(g); else flash("type a generation number first"); };
+$("gotoGen").addEventListener("keydown", e => { if (e.key === "Enter") $("btnGoto").click(); });
+$("btnLive").onclick = () => post({ cmd: "exit_replay" });
+$("kindSeg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || !frame) return;
+  const g = frame.replayGen || viewGen || history.length;
+  if (b.dataset.kind === "generation") watchGen(g);
+  else if (b.dataset.kind === "best") watchBest(g);
+  else watchCompare();
+});
+$("rpPause").onclick = () => post({ cmd: "replay_pause" });
+$("trackChips").addEventListener("click", e => { const b = e.target.closest("button"); if (b) post({ cmd: "replay_track", index: +b.dataset.i }); });
+$("rpRestart").onclick = () => post({ cmd: "replay_restart" });
+let seeking = false;
+$("timeSlider").addEventListener("pointerdown", () => seeking = true);
+$("timeSlider").addEventListener("input", () => { seeking = true; $("timeLabel").textContent = "→ " + (+$("timeSlider").value).toFixed(1) + " s"; });
+$("timeSlider").addEventListener("change", () => post({ cmd: "seek", time: +$("timeSlider").value }).finally(() => seeking = false));
+
+function renderGenTable() {
+  $("genEmpty").style.display = history.length ? "none" : "";
+  const rows = [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    rows.push(`<tr data-gen="${h.generation}"${h.generation === viewGen ? ' class="sel"' : ""}>
+      <td>${h.generation}</td><td>${fmt(h.best_fitness)}</td><td>${fmt(h.avg_fitness)}</td>
+      <td>${Math.round(h.completion_rate * 100)}%</td><td>${h.best_lap == null ? "—" : h.best_lap.toFixed(2)}</td>
+      <td><button class="mini" data-best="${h.generation}" title="watch only its best driver">★</button></td></tr>`);
+  }
+  $("genTable").innerHTML = rows.join("");
+}
+$("genTable").addEventListener("click", e => {
+  const b = e.target.closest("[data-best]");
+  if (b) { watchBest(+b.dataset.best); return; }
+  const tr = e.target.closest("tr"); if (tr) watchGen(+tr.dataset.gen);
+});
+
+// ================================================================ tabs
+function showTab(name) {
+  activeTab = name;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + name));
+  resizeCharts();
+  if (name === "overview") drawCharts();
+  if (name === "rewards") renderRewardsHistory();
+  if (name === "car") updateInspector(true);
+  if (name === "lab") loadLab();
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ================================================================ trails
+function pushTrails() {
+  const c = frame.cars, n = frame.n;
+  if (trails.length !== n) trails = Array.from({ length: n }, () => []);
+  for (let i = 0; i < n; i++) {
+    if (c[i * 4 + 3] !== 0) continue;
+    const t = trails[i]; t.push(c[i * 4], c[i * 4 + 1]);
+    if (t.length > 120) t.splice(0, 2);
+  }
+}
+const carStatus = i => frame.cars[i * 4 + 3];
+
+// ================================================================ race canvas
+const cv = $("race"), ctx = cv.getContext("2d");
+let trackPath = null, dpr = 1;
+
+const CHART_IDS = ["fitChart", "lapChart", "mixChart", "netCanvas", "archiveCanvas", "neatChart", "poetChart", "layersChart"];
+// Each chart's on-screen height is fixed in CSS pixels from the start (from its height attribute);
+// only the bitmap is scaled by devicePixelRatio. Never read the height back from the bitmap,
+// or every resize would make the chart taller.
+for (const id of CHART_IDS) {
+  const c = $(id);
+  c.dataset.h = c.getAttribute("height");
+  c.style.height = c.dataset.h + "px";
+}
+function resizeCharts() {
+  dpr = window.devicePixelRatio || 1;
+  for (const id of CHART_IDS) {
+    const c = $(id), w = c.clientWidth;
+    if (!w) continue;                                   // hidden tab: sized when it is shown
+    const W = Math.round(w * dpr), H = Math.round(+c.dataset.h * dpr);
+    if (c.width !== W) c.width = W;
+    if (c.height !== H) c.height = H;
+  }
+}
+function redrawAll() {
+  resizeCharts(); drawCharts();
+  if (activeTab === "rewards") renderRewardsHistory();
+  if (activeTab === "lab") renderLab();
+  if (activeTab === "car") updateInspector(true);
+}
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  redrawAll();
+}
+window.addEventListener("resize", resize);
+// Layout can change without a window resize (a scrollbar appearing, tab switches, fonts loading):
+// watch the canvases themselves and redraw on the next frame whenever any of them changes size.
+let resizeQueued = false;
+const sizeWatcher = new ResizeObserver(() => {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  setTimeout(() => { resizeQueued = false; resize(); }, 0);   // not rAF: it is paused in background tabs
+});
+[cv, ...CHART_IDS.map($)].forEach(el => sizeWatcher.observe(el));
+
+function fitCamera() {
+  const pts = track.left.concat(track.right);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const W = cv.width, H = cv.height, pad = 70 * dpr;
+  const s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad - 30 * dpr) / (y1 - y0));
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 + 8 / s, s };
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+  if (!track || !frame) return;
+  const W = cv.width, H = cv.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = css("--bg"); ctx.fillRect(0, 0, W, H);
+  const fit = fitCamera();
+  let target = fit;
+  if (follow) {
+    const F = frame.focus;
+    target = { x: frame.cars[F * 4], y: frame.cars[F * 4 + 1], s: Math.max(fit.s * 2.6, 6 * dpr) };
+  }
+  // ease towards the target, but never lag far behind (rAF is throttled in background tabs)
+  const k = follow || camEasing > 0 ? 0.15 : 1;
+  camEasing = Math.max(0, camEasing - 1);
+  cam.x += (target.x - cam.x) * k; cam.y += (target.y - cam.y) * k; cam.s += (target.s - cam.s) * k;
+  if (!isFinite(cam.s) || cam.s <= 0) Object.assign(cam, fit);
+  ctx.setTransform(cam.s, 0, 0, cam.s, W / 2 - cam.x * cam.s, H / 2 - cam.y * cam.s);
+  const px = 1 / cam.s;
+  drawTrack(px);
+  if (showTrails) drawTrails(px);
+  drawCars(px);
+  if (showSensors) drawSensors(px);
+}
+
+function polyPath(pts) {
+  const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]);
+  p.closePath(); return p;
+}
+function drawTrack(px) {
+  if (!trackPath) {
+    const ring = new Path2D(); ring.addPath(polyPath(track.left)); ring.addPath(polyPath(track.right));
+    trackPath = { ring, left: polyPath(track.left), right: polyPath(track.right), center: polyPath(track.center) };
+  }
+  ctx.lineWidth = 10 * px * dpr; ctx.strokeStyle = "#0d131a";
+  ctx.stroke(trackPath.left); ctx.stroke(trackPath.right);
+  ctx.fillStyle = css("--asphalt"); ctx.fill(trackPath.ring, "evenodd");
+  ctx.strokeStyle = css("--edge"); ctx.lineWidth = 1.6 * px * dpr;
+  ctx.stroke(trackPath.left); ctx.stroke(trackPath.right);
+  ctx.setLineDash([6 * px * dpr, 8 * px * dpr]); ctx.strokeStyle = "#2a3441"; ctx.lineWidth = px * dpr;
+  ctx.stroke(trackPath.center); ctx.setLineDash([]);
+  const [sx, sy] = track.start, h = track.startHeading, hw = track.halfWidth;
+  const nx = -Math.sin(h), ny = Math.cos(h), tx = Math.cos(h), ty = Math.sin(h);
+  const cells = 8, cw = 2 * hw / cells, depth = 1.2;
+  for (let r = 0; r < 2; r++) for (let i = 0; i < cells; i++) {
+    ctx.fillStyle = (i + r) % 2 ? "#e8edf3" : "#1b222b";
+    const ox = sx + nx * (-hw + i * cw) + tx * (r * depth - depth), oy = sy + ny * (-hw + i * cw) + ty * (r * depth - depth);
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + nx * cw, oy + ny * cw);
+    ctx.lineTo(ox + nx * cw + tx * depth, oy + ny * cw + ty * depth); ctx.lineTo(ox + tx * depth, oy + ty * depth); ctx.fill();
+  }
+}
+
+// ---------------------------------------------------------------- what a car's colour means
+const ORIGIN_COLORS = ["#c9d3df", "#ffd166", "#4cc9ff", "#b388ff"];   // random, elite, mutant, crossover
+const ORIGIN_LABELS = ["random (generation 1)", "elite — unchanged copy of a top driver", "mutant — mutated copy of one parent", "crossover — mix of two parents, then mutated"];
+let colorMode = "performance";
+try { colorMode = localStorage.getItem("colorMode") || colorMode; } catch (e) {}
+let perfRank = [];   // 0 = best score right now … 1 = worst
+
+const perfColor = t => `hsl(${Math.round(140 * (1 - t))} 80% 55%)`;
+const speedColor = t => `hsl(${Math.round(215 * (1 - Math.min(1, t)))} 85% 60%)`;
+function computeRanks() {
+  const f = frame, score = f.fitness, n = f.n;
+  const idx = [...Array(n).keys()].sort((a, b) => score[b] - score[a]);
+  perfRank = new Array(n);
+  idx.forEach((car, r) => perfRank[car] = n > 1 ? r / (n - 1) : 0);
+}
+const labelColors = () => frame.mode === "replay" && (frame.replayKind === "compare" || frame.replayKind === "archive");
+function carColor(i) {
+  if (labelColors()) return frame.colors[i] || "#4cc9ff";
+  const lin = frame.lineage;
+  switch (colorMode) {
+    case "origin": return lin && lin.origin[i] >= 0 ? ORIGIN_COLORS[lin.origin[i]] : "#5d6878";
+    case "family": return lin ? `hsl(${lin.hue[i]} 75% 62%)` : "#c9d3df";
+    case "speed": return speedColor(frame.speeds[i] / 30);
+    default: return perfColor(perfRank[i] ?? 0.5);
+  }
+}
+function renderColorLegend() {
+  for (const b of $("colorSeg").children) b.classList.toggle("on", b.dataset.mode === colorMode);
+  const L = $("colorLegend");
+  const grad = (fn, a, b) => `<div class="grad" style="background:linear-gradient(90deg,${[0, .25, .5, .75, 1].map(fn).join(",")})"></div><div class="ends"><span>${a}</span><span>${b}</span></div>`;
+  if (colorMode === "performance") L.innerHTML = grad(perfColor, "best score now", "worst") +
+    `<div style="margin-top:4px">Ranked by the score each car has earned so far this race.</div>`;
+  else if (colorMode === "speed") L.innerHTML = grad(t => speedColor(t), "stopped", "30 m/s");
+  else if (colorMode === "origin") L.innerHTML = ORIGIN_COLORS.map((c, k) =>
+    `<div class="item"><span class="sw" style="background:${c}"></span>${ORIGIN_LABELS[k]}</div>`).join("") +
+    `<div class="item"><span class="sw" style="background:#5d6878"></span>unknown (bred before this was recorded)</div>` +
+    `<div style="margin-top:4px">How evolution built each car from the previous generation.</div>`;
+  else L.innerHTML = `<div class="grad" style="background:linear-gradient(90deg,hsl(0 75% 62%),hsl(60 75% 62%),hsl(120 75% 62%),hsl(180 75% 62%),hsl(240 75% 62%),hsl(300 75% 62%),hsl(360 75% 62%))"></div>` +
+    `<div>Each generation-1 driver starts a family with its own colour. Children inherit their parent's colour (drifting slightly), so the colours that spread are the bloodlines that keep winning.</div>`;
+}
+$("colorSeg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  colorMode = b.dataset.mode;
+  try { localStorage.setItem("colorMode", colorMode); } catch (err) {}
+  renderColorLegend();
+});
+const isElite = i => frame.lineage ? frame.lineage.origin[i] === 1 : false;
+
+function drawTrails(px) {
+  ctx.lineWidth = 1.2 * px * dpr; ctx.lineCap = "round";
+  const sel = frame.selected, few = frame.mode === "replay" && frame.replayKind !== "generation";
+  for (let i = 0; i < trails.length; i++) {
+    const t = trails[i]; if (t.length < 4) continue;
+    ctx.strokeStyle = carColor(i);
+    ctx.globalAlpha = sel != null && !few ? (i === sel ? 0.9 : 0.06) : few ? 0.55 : 0.18;
+    ctx.beginPath(); ctx.moveTo(t[0], t[1]);
+    for (let j = 2; j < t.length; j += 2) ctx.lineTo(t[j], t[j + 1]);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawCars(px) {
+  const c = frame.cars, n = frame.n, F = frame.focus, sel = frame.selected;
+  const few = frame.mode === "replay" && frame.replayKind !== "generation";
+  const minLen = 9 * px * dpr;
+  const len = Math.max(track.carLength, minLen), wid = Math.max(track.carWidth, minLen * 0.45);
+  const order = [];
+  for (let i = 0; i < n; i++) if (c[i * 4 + 3] !== 0 && c[i * 4 + 3] !== 4 && i !== F) order.push(i);
+  for (let i = 0; i < n; i++) if ((c[i * 4 + 3] === 0 || c[i * 4 + 3] === 4) && i !== F) order.push(i);
+  order.push(F);
+  for (const i of order) {
+    const x = c[i * 4], y = c[i * 4 + 1], h = c[i * 4 + 2], st = c[i * 4 + 3];
+    const dim = sel != null && i !== sel && !few;
+    const moving = st === 0 || st === 4;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(h);
+    if (moving || i === F) {
+      const col = carColor(i);
+      ctx.globalAlpha = dim ? 0.3 : moving ? 1 : 0.6;
+      if (i === F || few) { ctx.shadowColor = col; ctx.shadowBlur = 14 * dpr; }
+      ctx.fillStyle = col;
+      roundRect(-len / 2, -wid / 2, len, wid, wid * 0.3); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#0b1016aa"; roundRect(len * 0.05, -wid * 0.36, len * 0.22, wid * 0.72, wid * 0.15); ctx.fill();
+      if (isElite(i) && colorMode !== "origin") {
+        ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 1.3 * px * dpr;
+        roundRect(-len / 2, -wid / 2, len, wid, wid * 0.3); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.globalAlpha = dim ? 0.15 : 0.45;
+      ctx.strokeStyle = st === 1 ? "#ff5d5d" : "#7a8696"; ctx.lineWidth = 1.3 * px * dpr;
+      const r = wid * 0.7;
+      ctx.beginPath(); ctx.moveTo(-r, -r); ctx.lineTo(r, r); ctx.moveTo(r, -r); ctx.lineTo(-r, r); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    if (i === F) {   // focus ring: pinned car (solid) or the leader (dashed)
+      const R = Math.max(len * 0.85, 12 * px * dpr);
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.4 * px * dpr; ctx.globalAlpha = 0.85;
+      if (sel == null) ctx.setLineDash([3 * px * dpr, 3 * px * dpr]);
+      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.font = `${11 * px * dpr}px ui-monospace, Menlo, monospace`; ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+      const id = frame.carIds ? frame.carIds[i] : i;
+      ctx.fillText(sel == null ? "leader #" + id : "#" + id, x, y - R - 4 * px * dpr);
+    }
+  }
+}
+
+function drawSensors(px) {
+  const F = frame.focus, c = frame.cars;
+  if (c[F * 4 + 3] !== 0) return;
+  const x = c[F * 4], y = c[F * 4 + 1], h = c[F * 4 + 2];
+  const rays = frame.focusRays, A = track.rayAngles, R = track.rayLength;
+  ctx.lineWidth = px * dpr;
+  for (let k = 0; k < A.length; k++) {
+    const d = rays[k], a = h + A[k];
+    const ex = x + Math.cos(a) * d, ey = y + Math.sin(a) * d;
+    const col = `hsl(${Math.round(Math.min(1, d / R) * 130)} 90% 60%)`;
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.7;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (d < R - 0.01) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ex, ey, 2.2 * px * dpr, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// click a car to inspect it
+cv.addEventListener("click", e => {
+  if (!frame) return;
+  const r = cv.getBoundingClientRect();
+  const sx = (e.clientX - r.left) * dpr, sy = (e.clientY - r.top) * dpr;
+  const wx = (sx - (cv.width / 2 - cam.x * cam.s)) / cam.s, wy = (sy - (cv.height / 2 - cam.y * cam.s)) / cam.s;
+  let best = -1, bd = Infinity;
+  const c = frame.cars;
+  for (let i = 0; i < frame.n; i++) {
+    const moving = c[i * 4 + 3] === 0 || c[i * 4 + 3] === 4;
+    const d = Math.hypot(c[i * 4] - wx, c[i * 4 + 1] - wy) * (moving ? 1 : 1.5);
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (best >= 0 && bd < Math.max(6, 18 * dpr / cam.s)) { selectCar(best); showTab("car"); }
+  else if (frame.selected != null) selectCar(null);
+});
+const selectCar = i => post({ cmd: "select", car: i });
+
+// ================================================================ car inspector
+let lastLb = 0;
+function updateInspector(force) {
+  if (!frame || !frame.car || !track) return;
+  const f = frame, car = f.car, i = car.index;
+  const replay = f.mode === "replay";
+  const genLabel = replay ? (f.replayKind === "compare" ? f.labels[i] : "generation " + f.replayGen + " (replay)") : "generation " + f.generation + " (live)";
+  const rank = rankOf(i);
+  $("carBody").innerHTML = `
+    <div class="carHead">
+      <span class="swatch" style="background:${carColor(i)}"></span>
+      <span class="title">Car #${car.originalIndex}</span>
+      <span class="chip ${car.status.split(" ")[0]}">${car.status}</span>
+      <span style="flex:1"></span>
+      ${f.selected == null ? "" : '<button class="icon" id="btnDeselect" title="Esc">✕ unpin</button>'}
+    </div>
+    <div class="carMeta">${genLabel} · rank <b style="color:var(--text)">${rank}</b> of ${f.n} by ${f.finalFitness ? "final" : "current"} fitness
+      ${originText(car)}
+      ${f.selected == null ? '<br><span style="color:var(--accent)">Showing the current leader.</span> Click a car on the track or in the leaderboard to pin it.' : ""}
+      ${replay && f.replayKind === "generation" ? '<br><a href="#" id="watchAlone" style="color:var(--accent)">watch this car on its own</a>' : ""}</div>`;
+  const ds = $("btnDeselect"); if (ds) ds.onclick = () => selectCar(null);
+  const wa = $("watchAlone"); if (wa) wa.onclick = e => { e.preventDefault(); post({ cmd: "watch", kind: "car", gen: f.replayGen, car: car.originalIndex }); };
+
+  const nr = track.rayAngles.length;
+  $("inputs").innerHTML = car.inputs.map((v, k) => {
+    const signed = k > nr;
+    return meterRow(inputLabel(k), v, signed ? -1 : 0, 1, inputUnit(k, v),
+      signed ? "var(--accent-2)" : k < nr ? `hsl(${Math.round(Math.min(1, v) * 130)} 80% 55%)` : "var(--accent-2)");
+  }).join("");
+
+  const [st, th, br] = car.actions;
+  $("outputs").innerHTML =
+    meterRow("steering", st, -1, 1, `${car.steeringDeg > 0.5 ? "R " : car.steeringDeg < -0.5 ? "L " : ""}${Math.abs(car.steeringDeg).toFixed(0)}°`, "var(--accent)") +
+    meterRow("throttle", th, 0, 1, Math.round(th * 100) + "%", "var(--good)") +
+    meterRow("brake", br, 0, 1, Math.round(br * 100) + "%", "var(--bad)") +
+    meterRow("→ speed", car.speed / 30, 0, 1, car.speed.toFixed(1) + " m/s", "var(--accent-2)") +
+    meterRow("→ race done", car.progress, 0, 1, Math.round(Math.max(0, car.progress) * 100) + "%", "var(--warn)");
+  $("decision").innerHTML = decisionText(car);
+
+  const parts = car.fitnessParts;
+  const maxAbs = Math.max(1, ...Object.values(parts).map(Math.abs));
+  $("score").innerHTML = Object.entries(parts).map(([k, v]) =>
+    meterRow(COMP_NAMES[k], v / maxAbs, -1, 1, (v >= 0 ? "+" : "") + fmt(v, Math.abs(v) < 10 ? 1 : 0), v >= 0 ? COMP_COLORS[k] : "var(--bad)")).join("") +
+    `<span class="name" style="color:var(--text)">total</span><span></span><span class="val" style="color:var(--text);font-weight:600">${fmt(car.fitnessNow)}</span>`;
+  $("scoreNote").textContent = car.finalFitness != null ? `final in the original race: ${fmt(car.finalFitness)}` : "builds up as it drives (see Rewards tab)";
+
+  drawNet(car);
+  const now = performance.now();
+  if (force || now - lastLb > 300) { lastLb = now; renderLeaderboard(); }
+}
+
+function originText(car) {
+  const o = car.origin; if (!o) return "";
+  const prevGen = o.generation - 1;
+  const p = o.parents.map(x => `<b style="color:var(--text)">#${x.car}</b> (rank ${x.rank}/${x.of} in gen ${prevGen}, score ${fmt(x.fitness)})`);
+  const fam = `<span class="dot" style="background:hsl(${o.hue} 75% 62%);margin:0 4px 0 0"></span>family colour`;
+  const col = { random: ORIGIN_COLORS[0], elite: ORIGIN_COLORS[1], mutant: ORIGIN_COLORS[2], crossover: ORIGIN_COLORS[3] }[o.origin];
+  const what = {
+    random: "a random brain from generation 1 — no parents",
+    elite: `an <b style="color:${col}">elite</b>: an unchanged copy of ${p[0] || "a top driver"}`,
+    mutant: `a <b style="color:${col}">mutant</b>: a copy of ${p[0] || "a parent"} with random weight changes`,
+    crossover: `a <b style="color:${col}">crossover</b> of ${p[0]} and ${p[1]}, then mutated`,
+    unknown: "not recorded (this car was bred before parent tracking was added)",
+  }[o.origin];
+  return `<br>Origin: ${what} · ${fam}`;
+}
+
+function inputLabel(k) {
+  const A = track.rayAngles, nr = A.length;
+  if (k < nr) { const d = Math.round(A[k] * 180 / Math.PI); return d === 0 ? "ray straight" : `ray ${d < 0 ? "left" : "right"} ${Math.abs(d)}°`; }
+  if (k === nr) return "speed";
+  if (k === nr + 1) return "heading vs track";
+  if (k === nr + 2) return "offset from centre";
+  return "bend " + ((inputNames[k] || "").match(/[\d.]+/) || ["?"])[0] + " m ahead";
+}
+function inputUnit(k, v) {
+  const nr = track.rayAngles.length, deg = Math.asin(Math.max(-1, Math.min(1, v))) * 180 / Math.PI;
+  const lr = (x, unit) => `${Math.abs(x).toFixed(unit === "°" ? 0 : 1)}${unit}${Math.abs(x) < (unit === "°" ? 1 : 0.1) ? "" : x > 0 ? " R" : " L"}`;
+  if (k < nr) return (v * track.rayLength).toFixed(1) + " m";
+  if (k === nr) return (v * 30).toFixed(1) + " m/s";
+  if (k === nr + 1) return lr(deg, "°");
+  if (k === nr + 2) return lr(v * track.halfWidth, " m");
+  return lr(deg, "°");
+}
+function meterRow(name, v, lo, hi, label, color) {
+  v = Math.max(lo, Math.min(hi, v || 0));
+  let bar;
+  if (lo < 0) {
+    const w = Math.abs(v) / (hi - lo) * 100, left = v < 0 ? 50 - w : 50;
+    bar = `<div class="bar center"><b style="left:${left}%;width:${w}%;background:${color}"></b></div>`;
+  } else bar = `<div class="bar"><b style="left:0;width:${(v - lo) / (hi - lo) * 100}%;background:${color}"></b></div>`;
+  return `<span class="name" title="${name}">${name}</span>${bar}<span class="val">${label}</span>`;
+}
+function decisionText(car) {
+  if (car.status !== "racing") {
+    const why = { crashed: "it left the track", stuck: "it stopped making progress", "wrong way": "it turned around", finished: "it finished the race", timeout: "time ran out" }[car.status] || car.status;
+    return `This car's race is over — <b>${why}</b>` + (car.lapTimes.length ? ` · lap ${car.lapTimes[0].toFixed(2)} s` : "") +
+      `<br><span style="color:var(--muted)">Values below are what it saw and chose in its last moment.</span>`;
+  }
+  const [st, th, br] = car.actions;
+  const steer = Math.abs(st) < 0.06 ? "holding <b>straight</b>" : `steering <b>${st > 0 ? "right" : "left"} ${Math.round(Math.abs(st) * 100)}%</b>`;
+  const pedal = br > 0.05 ? `<b>braking ${Math.round(br * 100)}%</b>` + (th > 0.1 ? ` (throttle ${Math.round(th * 100)}%)` : "")
+    : th > 0.85 ? "<b>flat out</b> on the throttle" : `on <b>${Math.round(th * 100)}%</b> throttle`;
+  const k0 = track.rayAngles.findIndex(a => Math.abs(a) < 1e-6);
+  const ahead = k0 >= 0 ? car.inputs[k0] * track.rayLength : null;
+  return `It is ${steer} and ${pedal}.<br><span style="color:var(--muted)">${ahead != null ? `Edge ${ahead.toFixed(0)} m straight ahead · ` : ""}${car.speed.toFixed(1)} m/s · ${Math.abs(car.lateral).toFixed(1)} m ${car.lateral > 0 ? "right" : "left"} of centre</span>`;
+}
+function rankOf(i) {
+  const f = frame, score = f.finalFitness || f.fitness;
+  let r = 1; for (let j = 0; j < f.n; j++) if (score[j] > score[i]) r++;
+  return r;
+}
+function renderLeaderboard() {
+  const f = frame, score = f.finalFitness || f.fitness;
+  const idx = [...Array(f.n).keys()].sort((a, b) => score[b] - score[a]);
+  $("lbBody").innerHTML = idx.map((i, r) => {
+    const st = f.cars[i * 4 + 3], id = f.carIds ? f.carIds[i] : i;
+    return `<tr data-car="${i}"${i === f.selected ? ' class="sel"' : ""}><td>${r + 1}</td><td><span class="dot" style="background:${carColor(i)}"></span>#${id}${isElite(i) ? ' <span style="color:#ffd166">◆</span>' : ""}</td>
+      <td style="color:${STATUS_COLOR[st]}">${STATUS[st]}</td><td>${Math.round(Math.max(0, f.progress[i]) * 100)}%</td><td>${fmt(score[i])}</td></tr>`;
+  }).join("");
+}
+$("lbBody").addEventListener("click", e => { const tr = e.target.closest("tr"); if (tr) selectCar(+tr.dataset.car); });
+
+function drawNet(car) {
+  const c = $("netCanvas"), x = c.getContext("2d");
+  if (!c.width) return;
+  const W = c.width, H = c.height;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+  if (!net || net.car !== car.index || !net.nodes || !car.nodes) return;
+  const nodes = net.nodes, vals = car.nodes;
+  const nCols = Math.max(...nodes.map(n => n.col)) + 1;
+  const cols = Array.from({ length: nCols }, () => []);
+  nodes.forEach((n, k) => cols[n.col].push(k));
+  const hidden = nodes.filter(n => n.kind === "hidden").length;
+  const conns = net.edges.length;
+  $("netInfo").textContent = net.kind === "neat"
+    ? `NEAT · ${hidden} hidden neurons · ${conns} connections`
+    : cols.map(c => c.length).join(" → ") + (net.kind === "layers" ? ` · ${nCols - 2} hidden layer${nCols - 2 === 1 ? "" : "s"} (evolved)` : " neurons");
+  const padL = 112 * dpr, padR = 64 * dpr, padT = 10 * dpr, padB = 18 * dpr;
+  const pos = new Array(nodes.length);
+  cols.forEach((ks, col) => {
+    const cx = padL + (W - padL - padR) * (nCols === 1 ? 0.5 : col / (nCols - 1));
+    const last = col === nCols - 1;
+    ks.forEach((k, r) => {
+      const t = ks.length === 1 ? 0.5 : last ? (r + 1) / (ks.length + 1) : r / (ks.length - 1);
+      pos[k] = [cx, padT + (H - padT - padB) * t];
+    });
+  });
+  for (const [a, b, w] of net.edges) {
+    const sgl = w * (vals[a] ?? 0), al = Math.min(1, Math.abs(sgl) * 0.9);
+    if (al < 0.04) continue;
+    x.strokeStyle = sgl > 0 ? `rgba(255,159,67,${al})` : `rgba(76,155,255,${al})`;
+    x.lineWidth = (0.5 + al * 1.6) * dpr;
+    x.beginPath(); x.moveTo(pos[a][0], pos[a][1]); x.lineTo(pos[b][0], pos[b][1]); x.stroke();
+  }
+  const r = 4.2 * dpr;
+  nodes.forEach((n, k) => {
+    const t = Math.max(-1, Math.min(1, vals[k] ?? 0));
+    x.fillStyle = t >= 0 ? `rgba(255,159,67,${0.12 + 0.88 * t})` : `rgba(76,155,255,${0.12 + 0.88 * -t})`;
+    x.strokeStyle = n.kind === "bias" || n.label === "bias" ? "#ffd166" : "#2b3542"; x.lineWidth = dpr;
+    x.beginPath(); x.arc(pos[k][0], pos[k][1], n.kind === "output" ? r * 1.5 : r, 0, 7); x.fill(); x.stroke();
+  });
+  x.font = `${9.5 * dpr}px ui-monospace, Menlo, monospace`;
+  let inputNo = 0;
+  x.textAlign = "right";
+  nodes.forEach((n, k) => {
+    if (n.col !== 0) return;
+    const lab = n.label === "bias" || n.kind === "bias" ? "bias (always 1)" : inputLabel(inputNo++);
+    x.fillStyle = "#8a96a6"; x.fillText(lab, pos[k][0] - 8 * dpr, pos[k][1] + 3 * dpr);
+  });
+  x.textAlign = "left";
+  const outText = [`${car.actions[0] >= 0 ? "R" : "L"} ${Math.round(Math.abs(car.actions[0]) * 100)}%`,
+    `${Math.round(car.actions[1] * 100)}%`, `${Math.round(car.actions[2] * 100)}%`];
+  let outNo = 0;
+  nodes.forEach((n, k) => {
+    if (n.kind !== "output") return;
+    const o = outNo++;
+    x.fillStyle = "#c9d3df"; x.fillText(n.label || ["steer", "throttle", "brake"][o], pos[k][0] + 11 * dpr, pos[k][1] - 2 * dpr);
+    x.fillStyle = "#7a8696"; x.fillText(outText[o] || "", pos[k][0] + 11 * dpr, pos[k][1] + 10 * dpr);
+  });
+  x.textAlign = "center"; x.fillStyle = "#4a5563";
+  const names = Array.from({ length: nCols }, (_, i) => i === 0 ? "inputs" : i === nCols - 1 ? "outputs"
+    : net.kind === "neat" ? "" : `hidden ${i}`);
+  names.forEach((nm, j) => { if (nm) x.fillText(nm, padL + (W - padL - padR) * (nCols === 1 ? 0.5 : j / (nCols - 1)), H - 4 * dpr); });
+}
+
+// ================================================================ lab
+async function loadLab() {
+  lab = await fetch("/api/lab").then(r => r.json());
+  renderLab();
+}
+function renderLab() {
+  if (!lab) return;
+  if (pickedAlgo == null) pickedAlgo = lab.algorithm;
+  if (pickedMode == null) pickedMode = lab.trackMode;
+  $("algoCards").innerHTML = Object.entries(algoInfo).map(([k, d]) => {
+    const [title, desc] = d.split(" · ");
+    return `<button class="card${k === pickedAlgo ? " on" : ""}${k === lab.algorithm ? " current" : ""}" data-algo="${k}"><b>${title}</b><span>${desc || ""}</span></button>`;
+  }).join("");
+  const b = $("btnAlgo");
+  b.disabled = pickedAlgo === lab.algorithm;
+  b.textContent = algoConfirm ? "Click again to confirm — this restarts at generation 1" : `Start a new run with ${ALGO_SHORT[pickedAlgo] || pickedAlgo}`;
+  $("modeCards").innerHTML = Object.entries(curricula).map(([k, d]) =>
+    `<button class="card${k === pickedMode ? " on" : ""}${k === lab.trackMode ? " current" : ""}" data-mode="${k}"><b>${{ fixed: "Fixed track", random: "Random tracks", poet: "POET curriculum" }[k] || k}</b><span>${d}</span></button>`).join("");
+  $("randomOpts").style.display = pickedMode === "random" ? "" : "none";
+  if (document.activeElement !== $("tpg")) $("tpg").value = lab.tracksPerGen;
+  if (document.activeElement !== $("tdiff")) $("tdiff").value = lab.difficulty;
+  $("curTracks").textContent = "This generation races on: " + lab.currentNames.join(", ");
+  const ui = lab.algorithmUI, cu = lab.curriculumUI;
+  $("meSection").classList.toggle("lab-hidden", !(ui && ui.kind === "map_elites"));
+  $("neatSection").classList.toggle("lab-hidden", !(ui && ui.kind === "neat"));
+  $("layersSection").classList.toggle("lab-hidden", !(ui && ui.kind === "layers"));
+  $("poetSection").classList.toggle("lab-hidden", !(cu && cu.kind === "poet"));
+  resizeCharts();
+  if (ui && ui.kind === "map_elites") drawArchive(ui);
+  if (ui && ui.kind === "neat") renderNeat(ui);
+  if (ui && ui.kind === "layers") renderLayers(ui);
+  if (cu && cu.kind === "poet") renderPoet(cu);
+}
+$("algoCards").addEventListener("click", e => { const c = e.target.closest("[data-algo]"); if (!c) return; pickedAlgo = c.dataset.algo; algoConfirm = false; renderLab(); });
+$("btnAlgo").onclick = () => {
+  if (!algoConfirm) { algoConfirm = true; renderLab(); return; }
+  algoConfirm = false;
+  post({ cmd: "algorithm", name: pickedAlgo }).then(() => { viewGen = 0; loadConfig(); loadHistory(); loadLab(); });
+};
+$("modeCards").addEventListener("click", e => { const c = e.target.closest("[data-mode]"); if (!c) return; pickedMode = c.dataset.mode; renderLab(); });
+$("btnMode").onclick = () => post({ cmd: "track_mode", mode: pickedMode, tracks_per_gen: +$("tpg").value, difficulty: +$("tdiff").value }).then(loadLab);
+
+// ---- MAP-Elites archive heat map
+let archGeom = null;
+function drawArchive(ui) {
+  const c = $("archiveCanvas"), x = c.getContext("2d"); if (!c.width) return;
+  const W = c.width, H = c.height, [nx, ny] = ui.bins;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+  const pl = 40 * dpr, pr = 8 * dpr, pt = 8 * dpr, pb = 30 * dpr, cw = (W - pl - pr) / nx, ch = (H - pt - pb) / ny;
+  archGeom = { pl, pt, cw, ch, nx, ny, ui };
+  const fits = ui.cells.map(c => c.fitness), lo = Math.min(...fits, 0), hi = Math.max(...fits, 1);
+  x.fillStyle = "#0a0e13"; x.fillRect(pl, pt, cw * nx, ch * ny);
+  for (const cell of ui.cells) {
+    const t = (cell.fitness - lo) / (hi - lo || 1);
+    x.fillStyle = `hsl(${Math.round(250 - 200 * t)} 75% ${30 + 30 * t}%)`;
+    const cx = pl + cell.ix * cw, cy = pt + (ny - 1 - cell.iy) * ch;
+    x.fillRect(cx + 1, cy + 1, cw - 2, ch - 2);
+    if (cell.finished) { x.fillStyle = "#fff"; x.beginPath(); x.arc(cx + cw / 2, cy + ch / 2, Math.min(cw, ch) * 0.13, 0, 7); x.fill(); }
+    if (cell.cell === ui.best_cell) { x.strokeStyle = "#ffd166"; x.lineWidth = 2 * dpr; x.strokeRect(cx + 1, cy + 1, cw - 2, ch - 2); }
+  }
+  x.font = `${10 * dpr}px ui-monospace, Menlo, monospace`; x.fillStyle = "#7a8696";
+  x.textAlign = "center"; x.fillText(ui.x.label, pl + cw * nx / 2, H - 4 * dpr);
+  x.fillText(ui.x.range[0], pl, H - 16 * dpr); x.fillText(ui.x.range[1], pl + cw * nx, H - 16 * dpr);
+  x.save(); x.translate(12 * dpr, pt + ch * ny / 2); x.rotate(-Math.PI / 2); x.fillText("off-centre →", 0, 0); x.restore();
+  $("archLegend").innerHTML = `<span>${ui.cells.length} styles found · coverage ${Math.round(ui.coverage * 100)}%</span>` +
+    `<span>colour = fitness (dark → bright)</span><span>● = finishes the lap</span><span style="color:#ffd166">□ best</span>`;
+}
+function archCellAt(e) {
+  if (!archGeom) return null;
+  const c = $("archiveCanvas"), r = c.getBoundingClientRect(), g = archGeom;
+  const px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
+  const ix = Math.floor((px - g.pl) / g.cw), iy = g.ny - 1 - Math.floor((py - g.pt) / g.ch);
+  return g.ui.cells.find(cell => cell.ix === ix && cell.iy === iy) || null;
+}
+$("archiveCanvas").addEventListener("mousemove", e => {
+  const cell = archCellAt(e), tip = $("archTip");
+  if (!cell) { tip.style.display = "none"; return; }
+  tip.innerHTML = `${cell.speed.toFixed(1)} m/s · ${cell.offset.toFixed(2)} off-centre<br>fitness ${fmt(cell.fitness)} · found gen ${cell.found}<br>${cell.finished ? "finishes the lap" : "does not finish"}<br><span style="color:var(--accent)">click to watch</span>`;
+  tip.style.display = "block"; tip.style.left = Math.min((e.clientX - $("archiveCanvas").getBoundingClientRect().left) + 10, 220) + "px"; tip.style.top = "6px";
+});
+$("archiveCanvas").addEventListener("mouseleave", () => { $("archTip").style.display = "none"; });
+$("archiveCanvas").addEventListener("click", e => { const cell = archCellAt(e); if (cell) post({ cmd: "watch", kind: "archive", cells: [cell.cell] }); });
+$("btnStyles").onclick = () => {
+  const ui = lab && lab.algorithmUI; if (!ui || !ui.cells.length) return;
+  // spread across speeds: the best cell in each of 6 speed bands (finishers preferred)
+  const cells = [...ui.cells].sort((a, b) => (b.finished - a.finished) || (b.fitness - a.fitness));
+  const bands = 6, picked = [];
+  for (let k = 0; k < bands; k++) {
+    const lo = ui.bins[0] * k / bands, hi = ui.bins[0] * (k + 1) / bands;
+    const c = cells.find(c => c.ix >= lo && c.ix < hi && !picked.includes(c.cell));
+    if (c) picked.push(c.cell);
+  }
+  for (const c of cells) if (picked.length < 6 && !picked.includes(c.cell)) picked.push(c.cell);
+  post({ cmd: "watch", kind: "archive", cells: picked });
+};
+
+// ---- NEAT species
+function renderNeat(ui) {
+  const sp = [...ui.species].sort((a, b) => b.size - a.size);
+  const mx = Math.max(1, ...sp.map(s => s.size));
+  $("speciesList").innerHTML = sp.map(s =>
+    meterRow(`species ${s.id}${s.stagnant ? " (stalled)" : ""}`, s.size / mx, 0, 1, `${s.size} · ${fmt(s.best_fitness)}`, `hsl(${s.hue} 75% 62%)`)).join("") ||
+    '<span class="hint">no species yet</span>';
+  const c = $("neatChart"), x = c.getContext("2d"); if (!c.width) return;
+  const W = c.width, H = c.height; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+  const hs = history.filter(h => h.extra && h.extra.species != null); if (!hs.length) return;
+  const pl = 30 * dpr, pr = 6 * dpr, pt = 6 * dpr, pb = 14 * dpr, iw = W - pl - pr, ih = H - pt - pb;
+  const series = [[hs.map(h => h.extra.species), "#4cc9ff"], [hs.map(h => h.extra.avg_hidden_nodes), "#ffb547"], [hs.map(h => h.extra.avg_connections / 10), "#8b7bff"]];
+  const hi = Math.max(1, ...series.flatMap(s => s[0])) * 1.1;
+  x.font = `${10 * dpr}px ui-monospace, Menlo`; x.fillStyle = "#5d6878"; x.textAlign = "right"; x.fillText(hi.toFixed(0), pl - 4 * dpr, pt + 8 * dpr); x.fillText("0", pl - 4 * dpr, pt + ih);
+  for (const [vals, col] of series) line(x, vals.map((v, i) => [pl + iw * (hs.length === 1 ? 0.5 : i / (hs.length - 1)), pt + ih - ih * v / hi]), col, 1.6 * dpr);
+}
+
+// ---- Layer evolution
+function renderLayers(ui) {
+  const n = ui.architectures.reduce((a, s) => a + s.count, 0) || 1;
+  $("shapeList").innerHTML = ui.architectures.map(a => {
+    const hid = a.sizes.slice(1, -1);
+    const name = hid.length ? hid.join(" → ") : "no hidden layer";
+    return meterRow(name, a.count / n, 0, 1, `${a.count} car${a.count > 1 ? "s" : ""}`, "#ffb547");
+  }).join("") + `<span class="hint" style="grid-column:1/-1">${ui.shape_count} different shapes · avg ${ui.avg_layers.toFixed(2)} hidden layers, ${ui.avg_neurons.toFixed(1)} hidden neurons, ${Math.round(ui.avg_params)} weights</span>`;
+  const m = ui.mutations || {};
+  $("layerMutations").textContent = "Last breeding: " + (["add neuron", "remove neuron", "add layer", "remove layer"]
+    .map(k => `${m[k] || 0}× ${k}`).join(" · "));
+  const c = $("layersChart"), x = c.getContext("2d"); if (!c.width) return;
+  const W = c.width, H = c.height; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+  const hs = history.filter(h => h.extra && h.extra.avg_layers != null); if (!hs.length) return;
+  const pl = 30 * dpr, pr = 6 * dpr, pt = 6 * dpr, pb = 14 * dpr, iw = W - pl - pr, ih = H - pt - pb;
+  const series = [[hs.map(h => h.extra.avg_layers), "#ffb547"], [hs.map(h => h.extra.avg_neurons / 10), "#4cc9ff"],
+                  [hs.map(h => h.extra.architectures / 10), "#8b7bff"]];
+  const hi = Math.max(1, ...series.flatMap(s => s[0])) * 1.1;
+  x.font = `${10 * dpr}px ui-monospace, Menlo`; x.fillStyle = "#5d6878"; x.textAlign = "right";
+  x.fillText(hi.toFixed(1), pl - 4 * dpr, pt + 8 * dpr); x.fillText("0", pl - 4 * dpr, pt + ih);
+  for (const [vals, col] of series) line(x, vals.map((v, i) => [pl + iw * (hs.length === 1 ? 0.5 : i / (hs.length - 1)), pt + ih - ih * v / hi]), col, 1.6 * dpr);
+}
+
+// ---- POET curriculum
+function renderPoet(cu) {
+  $("poetNext").textContent = cu.next_check ? `next check: gen ${cu.next_check}` : "";
+  $("poetActive").innerHTML = '<div class="sublabel">TRAINING ON NOW</div>' + cu.active.map(t => `
+    <div class="poetRow"><span>${t.name}${t.solved ? ' <span style="color:var(--good)">✓ solved</span>' : ""}<br><span style="color:var(--faint)">since gen ${t.created} · ${t.completion == null ? "—" : Math.round(t.completion * 100) + "% finish"}</span></span>
+      <div class="diff" title="difficulty ${t.difficulty.toFixed(2)}"><b style="width:${Math.round(t.difficulty * 100)}%"></b></div>
+      <span style="text-align:right">${t.difficulty.toFixed(2)}</span></div>`).join("") +
+    (cu.retired && cu.retired.length ? `<div class="hint">${cu.retired.length} easier track(s) retired after being solved.</div>` : "");
+  $("poetEvents").innerHTML = (cu.events || []).slice().reverse().map(e => `<div>${e}</div>`).join("") || "no curriculum changes yet";
+  const c = $("poetChart"), x = c.getContext("2d"); if (!c.width) return;
+  const W = c.width, H = c.height; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+  const hs = history.filter(h => h.extra && h.extra.poet_frontier != null); if (!hs.length) return;
+  const pl = 30 * dpr, pr = 6 * dpr, pt = 6 * dpr, pb = 14 * dpr, iw = W - pl - pr, ih = H - pt - pb;
+  x.font = `${10 * dpr}px ui-monospace, Menlo`; x.fillStyle = "#5d6878"; x.textAlign = "right"; x.fillText("1.0", pl - 4 * dpr, pt + 8 * dpr); x.fillText("0", pl - 4 * dpr, pt + ih);
+  line(x, hs.map((h, i) => [pl + iw * (hs.length === 1 ? 0.5 : i / (hs.length - 1)), pt + ih - ih * h.extra.poet_frontier]), "#ff5d5d", 1.8 * dpr);
+}
+
+// ---- generalisation test
+$("btnTest").onclick = async () => {
+  $("btnTest").disabled = true; $("btnTest").textContent = "Racing on 9 tracks…";
+  const g = viewGen || null;
+  const r = await post({ cmd: "test_tracks", gen: g });
+  $("btnTest").disabled = false; $("btnTest").textContent = "Test the best driver on 9 tracks";
+  if (!r.ok) return;
+  const done = r.rows.filter(x => x.finished).length;
+  $("testOut").innerHTML = `<div class="sublabel">GEN ${r.generation}'S BEST DRIVER · FINISHED ${done}/${r.rows.length}</div>
+    <table class="gt"><thead><tr><th>Track</th><th>Seen?</th><th>Result</th><th>Got</th><th>Lap</th></tr></thead><tbody>` +
+    r.rows.map(x => `<tr><td>${x.name}</td><td>${x.seen ? "trained" : "new"}</td><td class="${x.finished ? "ok" : "bad"}">${x.finished ? "finished" : x.status}</td>
+      <td>${Math.round(x.progress * 100)}%</td><td>${x.lap == null ? "—" : x.lap.toFixed(1) + "s"}</td></tr>`).join("") + "</tbody></table>";
+};
+
+// ================================================================ rewards
+function renderRewards() {
+  if (!terms.length) return;
+  $("terms").innerHTML = terms.map(t => `
+    <div class="term">
+      <div class="sign ${t.sign === "+" ? "p" : "m"}">${t.sign}</div>
+      <div><div class="tname">${t.key.replace(/_/g, " ")}</div><div class="per">${t.sign === "+" ? "reward" : "penalty"} = weight × ${t.per}</div></div>
+      <input type="number" step="any" min="0" data-fit="${t.key}" value="${t.weight}" title="default ${fitDefaults[t.key] ?? "—"}">
+      <div class="desc">${t.description}</div>
+    </div>`).join("");
+  $("formula").innerHTML = "fitness =<br>" + terms.map(t =>
+    `&nbsp;&nbsp;<span class="${t.sign === "+" ? "g" : "r"}">${t.sign === "+" ? "+" : "−"} ${t.weight}</span> × ${t.per}`).join("<br>");
+  const R = rules;
+  $("rules").innerHTML = [
+    ["Distance", `${R.laps} lap${R.laps > 1 ? "s" : ""} × ${R.trackLength} m on the training track`],
+    ["Time limit", `${R.maxTime} s — the race also ends as soon as every car is out`],
+    ["Off track", "car centre crosses the track edge → out, crash penalty"],
+    ["Stuck", `< ${R.stuckDistance} m of progress in ${R.stuckTime} s → out, stuck penalty`],
+    ["Wrong way", `${R.wrongWay} m backwards → out, stuck penalty`],
+    ["Finish", "completes the distance → out, lap bonus + time bonus"],
+  ].map(([a, b]) => `<span class="name">${a}</span><span style="color:var(--text);white-space:normal">${b}</span>`).join("");
+  const w = Object.fromEntries(terms.map(t => [t.key, t.weight]));
+  const L = R.trackLength * R.laps, lap = 30, speed = L / lap;
+  const ex = [
+    ["progress", w.progress * L, `${w.progress} × ${fmt(L)} m`],
+    ["lap bonus", w.lap_bonus * R.laps, `${w.lap_bonus} × ${R.laps}`],
+    ["time bonus", w.time_bonus * (R.maxTime - lap), `${w.time_bonus} × (${R.maxTime} − ${lap}) s`],
+    ["avg speed", w.avg_speed * speed, `${w.avg_speed} × ${speed.toFixed(1)} m/s`],
+    ["steering", -w.steering_penalty * 0.1, `${w.steering_penalty} × 0.10`],
+    ["braking", -w.brake_penalty * 0.05, `${w.brake_penalty} × 0.05`],
+  ];
+  const total = ex.reduce((s, e) => s + e[1], 0);
+  const crash = w.progress * L * 0.5 + w.avg_speed * 10 - w.crash_penalty;
+  const pad = s => s + "&nbsp;".repeat(Math.max(1, 11 - s.length));
+  $("example").innerHTML = `<span style="color:var(--muted)">Car A finishes in ${lap} s, smooth inputs:</span><br>` +
+    ex.map(([n, v, how]) => `${pad(n)}<span class="${v >= 0 ? "g" : "r"}">${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))}</span> <span style="color:var(--faint)">(${how})</span>`).join("<br>") +
+    `<br><b>total ≈ ${fmt(total)}</b><br><br><span style="color:var(--muted)">Car B crashes halfway round at 10 m/s:</span><br>` +
+    `${pad("progress")}<span class="g">+${fmt(w.progress * L * 0.5)}</span><br>${pad("avg speed")}<span class="g">+${fmt(w.avg_speed * 10)}</span><br>` +
+    `${pad("crash")}<span class="r">−${fmt(w.crash_penalty)}</span><br><b>total ≈ ${fmt(crash)}</b>` +
+    `<br><br><span style="color:var(--muted)">→ finishing is worth ${fmt(total / Math.max(1, crash), 1)}× more than crashing halfway, and every second saved adds ${fmt(w.time_bonus)}.</span>`;
+}
+// highlight weights that differ from the defaults
+function markChangedRewards() {
+  let changed = [];
+  document.querySelectorAll("[data-fit]").forEach(el => {
+    const def = fitDefaults[el.dataset.fit], diff = def != null && +el.value !== def;
+    el.style.borderColor = diff ? "var(--warn)" : "";
+    el.style.color = diff ? "var(--warn)" : "";
+    if (diff) changed.push(`${el.dataset.fit.replace(/_/g, " ")} (default ${def})`);
+  });
+  $("rewardsChanged").innerHTML = changed.length
+    ? `<span style="color:var(--warn)">Changed from default:</span> ${changed.join(", ")}`
+    : "All weights are at their defaults.";
+}
+$("terms").addEventListener("input", markChangedRewards);
+$("btnResetRewards").onclick = () => {
+  document.querySelectorAll("[data-fit]").forEach(el => { if (fitDefaults[el.dataset.fit] != null) el.value = fitDefaults[el.dataset.fit]; });
+  post({ cmd: "config", values: { fitness: { ...fitDefaults } } }).then(() => {
+    loadConfig();
+    $("message").textContent = "Rewards reset to defaults (applied from the next generation)";
+  });
+};
+$("btnApplyRewards").onclick = () => {
+  const fitness = {};
+  document.querySelectorAll("[data-fit]").forEach(el => fitness[el.dataset.fit] = +el.value);
+  post({ cmd: "config", values: { fitness } }).then(loadConfig);
+};
+
+function renderRewardsHistory() {
+  const c = $("mixChart"); if (!c.width) return;
+  const x = c.getContext("2d"), W = c.width, H = c.height;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+  const keys = Object.keys(COMP_COLORS);
+  $("mixLegend").innerHTML = keys.map(k => `<span><i style="background:${COMP_COLORS[k]};height:8px;width:8px"></i>${COMP_NAMES[k]}</span>`).join("");
+  const hs = history.filter(h => h.fitness_best && Object.keys(h.fitness_best).length);
+  if (!hs.length) { x.fillStyle = "#5d6878"; x.font = `${11 * dpr}px ui-monospace, Menlo`; x.fillText("appears after generation 1", 46 * dpr, H / 2); }
+  else {
+    let hi = 1, lo = 0;
+    for (const h of hs) {
+      let p = 0, m = 0; for (const k of keys) { const v = h.fitness_best[k] || 0; if (v > 0) p += v; else m += v; }
+      hi = Math.max(hi, p); lo = Math.min(lo, m);
+    }
+    hi *= 1.05; lo *= 1.15;
+    const pl = 46 * dpr, pr = 8 * dpr, pt = 8 * dpr, pb = 16 * dpr, iw = W - pl - pr, ih = H - pt - pb;
+    const y = v => pt + ih * (hi - v) / (hi - lo);
+    x.font = `${10 * dpr}px ui-monospace, Menlo, monospace`; x.fillStyle = "#5d6878"; x.textAlign = "right";
+    for (const v of [lo, 0, hi / 2, hi]) {
+      x.strokeStyle = v === 0 ? "#3a4654" : "#1c242e"; x.beginPath(); x.moveTo(pl, y(v)); x.lineTo(pl + iw, y(v)); x.stroke();
+      x.fillText(Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(0), pl - 6 * dpr, y(v) + 3 * dpr);
+    }
+    const bw = iw / hs.length, gap = bw > 4 ? 1 : 0;
+    hs.forEach((h, i) => {
+      let up = 0, down = 0;
+      for (const k of keys) {
+        const v = h.fitness_best[k] || 0; if (!v) continue;
+        x.fillStyle = COMP_COLORS[k];
+        if (v > 0) { x.fillRect(pl + i * bw, y(up + v), Math.max(1, bw - gap), y(up) - y(up + v)); up += v; }
+        else { x.fillRect(pl + i * bw, y(down), Math.max(1, bw - gap), y(down + v) - y(down)); down += v; }
+      }
+    });
+    x.textAlign = "left"; x.fillStyle = "#5d6878"; x.fillText("gen " + hs[0].generation, pl, H - 3 * dpr);
+    x.textAlign = "right"; x.fillText("gen " + hs.at(-1).generation, pl + iw, H - 3 * dpr);
+  }
+  const h = history.at(-1);
+  if (h && h.fitness_best && Object.keys(h.fitness_best).length) {
+    const mx = Math.max(1, ...Object.values(h.fitness_best).map(Math.abs), ...Object.values(h.fitness_avg).map(Math.abs));
+    $("lastMix").innerHTML = keys.map(k => {
+      const b = h.fitness_best[k] || 0, a = h.fitness_avg[k] || 0;
+      return meterRow(COMP_NAMES[k] + " (best)", b / mx, -1, 1, (b >= 0 ? "+" : "") + fmt(b), COMP_COLORS[k]) +
+             meterRow("  (average)", a / mx, -1, 1, (a >= 0 ? "+" : "") + fmt(a), COMP_COLORS[k] + "77");
+    }).join("");
+  } else $("lastMix").innerHTML = '<span class="hint">appears after generation 1</span>';
+}
+
+// ================================================================ overview charts
+const charts = {
+  fit: { el: $("fitChart"), tip: $("fitTip"), hover: null },
+  lap: { el: $("lapChart"), tip: $("lapTip"), hover: null },
+};
+function chartFrame(c) {
+  const cx = c.el.getContext("2d"), W = c.el.width, H = c.el.height;
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.setLineDash([]); cx.globalAlpha = 1; cx.clearRect(0, 0, W, H);
+  const pad = { l: 46 * dpr, r: 10 * dpr, t: 10 * dpr, b: 18 * dpr };
+  return { cx, W, H, pad, iw: W - pad.l - pad.r, ih: H - pad.t - pad.b };
+}
+function axisLabels(f, lo, hi, n, fmtY) {
+  const { cx, pad, iw, ih } = f;
+  cx.font = `${10 * dpr}px ui-monospace, Menlo, monospace`; cx.fillStyle = "#5d6878"; cx.strokeStyle = "#1c242e"; cx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + (hi - lo) * i / 3, y = pad.t + ih - ih * i / 3;
+    cx.beginPath(); cx.moveTo(pad.l, y); cx.lineTo(pad.l + iw, y); cx.stroke();
+    cx.textAlign = "right"; cx.fillText(fmtY(v), pad.l - 6 * dpr, y + 3 * dpr);
+  }
+  // generation ticks: powers of ten (and 2×, 5×) on a log axis, just the ends on a linear one
+  const ticks = [1];
+  if (logX) for (let p = 1; p <= n; p *= 10) for (const m of [1, 2, 5]) if (p * m > 1 && p * m < n) ticks.push(p * m);
+  ticks.push(n);
+  // place the end labels first, then fill in ticks that don't collide with anything already placed
+  const y = pad.t + ih + 13 * dpr, gap = 8 * dpr, placed = [];
+  const span = (g, align) => {
+    const x = xOf(f, g - 1, n), w = cx.measureText(label(g)).width;
+    return align === "left" ? [x, x + w] : align === "right" ? [x - w, x] : [x - w / 2, x + w / 2];
+  };
+  const label = g => g === 1 ? "gen 1" : g === n ? "gen " + n : String(g);
+  const put = (g, align) => {
+    const [a, b] = span(g, align);
+    if (placed.some(([p, q]) => a < q + gap && b > p - gap)) return;
+    placed.push([a, b]);
+    cx.textAlign = align; cx.fillText(label(g), xOf(f, g - 1, n), y);
+    if (g !== 1 && g !== n) { cx.strokeStyle = "#1c242e"; cx.beginPath(); cx.moveTo(xOf(f, g - 1, n), pad.t); cx.lineTo(xOf(f, g - 1, n), pad.t + ih); cx.stroke(); }
+  };
+  put(1, "left");
+  if (n > 1) put(n, "right");
+  ticks.slice(1, -1).forEach(g => put(g, "center"));
+}
+function drawCharts() {
+  if (activeTab !== "overview") return;
+  resizeCharts();                       // cheap: only touches canvases whose size actually changed
+  drawFitChart(); drawLapChart();
+}
+function renderScaleSeg() { for (const b of $("scaleSeg").children) b.classList.toggle("on", (b.dataset.log === "1") === logX); }
+$("scaleSeg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  logX = b.dataset.log === "1";
+  try { localStorage.setItem("logX", logX ? "1" : "0"); } catch (err) {}
+  renderScaleSeg(); drawCharts();
+});
+// x position of generation index i (0-based) of n; log scale spreads out the early generations
+let logX = true;
+try { logX = localStorage.getItem("logX") !== "0"; } catch (e) {}
+const xFrac = (i, n) => n <= 1 ? 0.5 : logX ? Math.log(i + 1) / Math.log(n) : i / (n - 1);
+const xOf = (f, i, n) => f.pad.l + f.iw * xFrac(i, n);
+const iOfFrac = (t, n) => logX ? Math.round(Math.exp(t * Math.log(n))) - 1 : Math.round(t * (n - 1));
+function genMarker(f, n) {
+  if (!viewGen || !n) return;
+  const vx = xOf(f, viewGen - 1, n);
+  f.cx.strokeStyle = "#4cc9ff66"; f.cx.setLineDash([3 * dpr, 3 * dpr]); f.cx.lineWidth = dpr;
+  f.cx.beginPath(); f.cx.moveTo(vx, f.pad.t); f.cx.lineTo(vx, f.pad.t + f.ih); f.cx.stroke(); f.cx.setLineDash([]);
+}
+
+function drawFitChart() {
+  const c = charts.fit; if (!c.el.width) return;
+  const f = chartFrame(c), { cx, pad, ih } = f, n = history.length;
+  if (!n) { cx.fillStyle = "#5d6878"; cx.font = `${11 * dpr}px ui-monospace, Menlo`; cx.fillText("waiting for generation 1 to finish…", pad.l, pad.t + ih / 2); return; }
+  const num = v => (typeof v === "number" && isFinite(v)) ? v : null;
+  const best = history.map(h => num(h.best_fitness)), avg = history.map(h => num(h.avg_fitness));
+  const vals = [...best, ...avg].filter(v => v != null);
+  if (!vals.length) return;
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const span = (hi - lo) || 1;
+  hi += span * 0.06; if (lo < 0) lo -= span * 0.04;
+  const y = v => pad.t + ih - ih * (v - lo) / (hi - lo);
+  axisLabels(f, lo, hi, n, v => Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(0));
+  cx.fillStyle = "#46e08a30";
+  history.forEach((h, i) => {
+    const x0 = i ? (xOf(f, i - 1, n) + xOf(f, i, n)) / 2 : xOf(f, 0, n);
+    const x1 = i < n - 1 ? (xOf(f, i, n) + xOf(f, i + 1, n)) / 2 : xOf(f, i, n);
+    const hh = ih * h.completion_rate; cx.fillRect(x0, pad.t + ih - hh, Math.max(1, x1 - x0), hh);
+  });
+  genMarker(f, n);
+  const pts = arr => arr.map((v, i) => v == null ? null : [xOf(f, i, n), y(v)]).filter(Boolean);
+  line(cx, pts(avg), "#5b6878", 1.4 * dpr);
+  line(cx, pts(best), css("--accent"), 2 * dpr);
+  hoverMarker(c, f, n, i => best[i] == null ? null : y(best[i]), i => {
+    const h = history[i];
+    return `<b>Gen ${h.generation}</b> · ${h.track}<br>best ${fmt(h.best_fitness)} · avg ${fmt(h.avg_fitness)}<br>finished ${Math.round(h.completion_rate * 100)}% · crashed ${Math.round(h.crash_rate * 100)}%<br>best lap ${h.best_lap == null ? "—" : h.best_lap.toFixed(2) + " s"}<br><span style="color:var(--accent)">click to watch this generation</span>`;
+  });
+}
+function drawLapChart() {
+  const c = charts.lap; if (!c.el.width) return;
+  const f = chartFrame(c), { cx, pad, ih } = f, n = history.length;
+  const laps = history.map(h => (typeof h.best_lap === "number" && isFinite(h.best_lap)) ? h.best_lap : null);
+  const valid = laps.filter(v => v != null);
+  if (!valid.length) { cx.fillStyle = "#5d6878"; cx.font = `${11 * dpr}px ui-monospace, Menlo`; cx.fillText("no driver has finished a lap yet", pad.l, pad.t + ih / 2); return; }
+  let lo = Math.min(...valid), hi = Math.max(...valid);
+  const span = (hi - lo) || Math.max(1, hi * 0.05);
+  lo -= span * 0.08; hi += span * 0.08;
+  const y = v => pad.t + ih - ih * (v - lo) / (hi - lo);
+  axisLabels(f, lo, hi, n, v => v.toFixed(1));
+  genMarker(f, n);
+  const pts = [], segs = [];
+  laps.forEach((v, i) => { if (v == null) { if (pts.length) segs.push(pts.splice(0)); } else pts.push([xOf(f, i, n), y(v)]); });
+  if (pts.length) segs.push(pts);
+  for (const s of segs) line(cx, s, css("--good"), 1.8 * dpr);
+  let rec = Infinity; const recPts = [];
+  laps.forEach((v, i) => { if (v != null) rec = Math.min(rec, v); if (isFinite(rec)) recPts.push([xOf(f, i, n), y(rec)]); });
+  cx.setLineDash([3 * dpr, 3 * dpr]); line(cx, recPts, "#46e08a88", dpr); cx.setLineDash([]);
+  hoverMarker(c, f, n, i => laps[i] == null ? null : y(laps[i]), i => {
+    const h = history[i];
+    return `<b>Gen ${h.generation}</b><br>best lap ${h.best_lap == null ? "—" : h.best_lap.toFixed(2) + " s"}<br>avg lap ${h.avg_lap == null ? "—" : h.avg_lap.toFixed(2) + " s"}<br><span style="color:var(--accent)">click to watch this generation</span>`;
+  });
+}
+function line(cx, pts, color, w) {
+  if (!pts.length) return;
+  cx.strokeStyle = color; cx.lineWidth = w; cx.lineJoin = "round"; cx.beginPath();
+  pts.forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.stroke();
+  if (pts.length === 1) { cx.fillStyle = color; cx.beginPath(); cx.arc(pts[0][0], pts[0][1], w * 1.5, 0, 7); cx.fill(); }
+}
+function hoverMarker(c, f, n, yOf, tipHtml) {
+  const i = c.hover;
+  if (i == null || i >= n) { c.tip.style.display = "none"; return; }
+  const { cx, pad, ih } = f, x = xOf(f, i, n);
+  cx.strokeStyle = "#ffffff40"; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, pad.t); cx.lineTo(x, pad.t + ih); cx.stroke();
+  const yy = yOf(i);
+  if (yy != null) { cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(x, yy, 3 * dpr, 0, 7); cx.fill(); }
+  c.tip.innerHTML = tipHtml(i); c.tip.style.display = "block";
+  const w = c.el.getBoundingClientRect().width;
+  c.tip.style.left = Math.max(4, Math.min(x / dpr + 10, w - c.tip.offsetWidth - 4)) + "px"; c.tip.style.top = "6px";
+}
+for (const c of Object.values(charts)) {
+  const idx = e => {
+    const n = history.length; if (!n) return null;
+    const r = c.el.getBoundingClientRect(), x = (e.clientX - r.left) * dpr, pl = 46 * dpr, iw = c.el.width - pl - 10 * dpr;
+    return Math.max(0, Math.min(n - 1, iOfFrac(Math.max(0, Math.min(1, (x - pl) / iw)), n)));
+  };
+  c.el.addEventListener("mousemove", e => { c.hover = idx(e); drawCharts(); });
+  c.el.addEventListener("mouseleave", () => { c.hover = null; drawCharts(); });
+  c.el.addEventListener("click", e => { const i = idx(e); if (i != null) watchGen(history[i].generation); });
+}
+
+// ================================================================ controls
+$("btnRun").onclick = () => post({ cmd: "toggle_run" });
+$("btnGen1").onclick = () => post({ cmd: "run_gens", n: 1 });
+$("btnGen10").onclick = () => post({ cmd: "run_gens", n: 10 });
+$("btnGen100").onclick = () => post({ cmd: "run_gens", n: 100 });
+for (const b of $("speedSeg").children) b.onclick = () => post({ cmd: "speed", value: +b.dataset.v });
+$("trackSel").onchange = () => {
+  const name = $("trackSel").value;
+  if (frame && frame.mode === "replay") {          // generalisation test: re-run this replay on another track
+    replayTrackOverride = name;
+    const g = frame.replayGen || history.length;
+    if (frame.replayKind === "generation") watchGen(g);
+    else if (frame.replayKind === "compare") watchCompare();
+    else watchBest(g);
+  } else post({ cmd: "track", name });               // change the training track
+};
+const toggle = (id, get, set) => { $(id).onclick = () => { set(!get()); $(id).classList.toggle("on", get()); }; };
+toggle("btnSensors", () => showSensors, v => showSensors = v);
+toggle("btnTrails", () => showTrails, v => showTrails = v);
+toggle("btnFollow", () => follow, v => { follow = v; camEasing = 40; });
+$("btnApply").onclick = () => post({ cmd: "config", values: {
+  population: +$("cPop").value, elite: +$("cElite").value, mutation_rate: +$("cMutRate").value,
+  mutation_strength: +$("cMutStr").value, crossover_rate: +$("cCross").value, laps: +$("cLaps").value, max_time: +$("cTime").value } }).then(loadConfig);
+$("btnReset").onclick = () => post({ cmd: "reset" }).then(() => { viewGen = 0; loadHistory(); });
+$("btnSave").onclick = () => post({ cmd: "save" });
+$("btnLoad").onclick = () => post({ cmd: "load" }).then(() => { loadConfig(); loadHistory(); });
+
+window.addEventListener("keydown", e => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) && e.target.type !== "range") return;
+  if (e.code === "Space") { e.preventDefault(); post({ cmd: "toggle_run" }); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); pickGen(viewGen ? viewGen - 1 : history.length); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); if (viewGen) pickGen(viewGen + 1); }
+  else if (e.key === "p") post({ cmd: "replay_pause" });
+  else if (e.key === "l") post({ cmd: "exit_replay" });
+  else if (e.key === "c") watchCompare();
+  else if (e.key === "Escape") selectCar(null);
+  else if (e.key === "s") $("btnSensors").click();
+  else if (e.key === "f") $("btnFollow").click();
+});
+
+(async function init() {
+  renderColorLegend(); renderScaleSeg();
+  await loadTrack(); await loadConfig(); await loadHistory();
+  resize(); connect(); requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
