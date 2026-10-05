@@ -122,8 +122,10 @@ class Racer:
         n = len(task.car_ids)
         clients = [TorcsClient(port=3001 + d) for d in range(D)]
         try:
+            t0 = time.perf_counter()
             for c in clients:
                 c.connect(wait=30)
+            t_conn = time.perf_counter() - t0
             runs = [CarRun(cfg, task.track_length) for _ in range(n)]
             brains = [task.policy.subset([d]) for d in range(n)]
             actions = np.zeros((n, 3))
@@ -179,11 +181,16 @@ class Racer:
                     if lag > 0:
                         time.sleep(min(lag, 0.1))
             sel.close()
+            wall = time.perf_counter() - wall0
+            print(f"race {task.task_id}: {ticks} ticks ({ticks * DT:.1f}s race) in {wall:.2f}s wall = "
+                  f"{answered / max(wall, 1e-9):.0f} car-steps/s; connect {t_conn:.2f}s", flush=True)
             self.snapshot(task, runs, actions)
             for r in runs:
                 if r.status == RACING:
                     r._end(TIMEOUT)
-            clients[0].send(Action(meta=1))                   # end the race; the loop relaunches TORCS
+            # End the race by relaunching TORCS (~0.1 s). SCR's own restart (meta=1) is unreliable in
+            # this build: it either segfaults or leaves TORCS hung with several cars.
+            restart_torcs()
             return runs
         finally:
             for c in clients:

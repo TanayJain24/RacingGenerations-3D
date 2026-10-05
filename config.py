@@ -66,7 +66,7 @@ class RaceConfig:
     laps: int = 1
     max_time: float = 150.0        # seconds of race time per car
     stuck_time: float = 5.0        # must gain `stuck_distance` metres within this window
-    stuck_distance: float = 10.0
+    stuck_distance: float = 25.0   # i.e. slower than 5 m/s on average = stuck (crawling cars hold up the race)
     wrong_way_angle: float = 1.7   # |angle to the track axis| (rad) that counts as turned around
     offtrack_margin: float = 0.0   # |trackPos| beyond 1 + margin = left the track
 
