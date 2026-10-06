@@ -438,6 +438,9 @@ class NEAT(Algorithm):
     def policy_from_snapshot(self, snap) -> NEATPolicy:
         return NEATPolicy(self.n_inputs, snap, self.n_out)
 
+    def subset_snapshot(self, snap, ids):
+        return self.policy_from_snapshot(snap).subset(list(ids)).to_arrays()
+
     @classmethod
     def pack_snapshots(cls, snaps):
         if not snaps:

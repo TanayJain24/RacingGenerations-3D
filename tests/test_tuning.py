@@ -89,3 +89,46 @@ def test_adaptive_mutation_shrinks_when_stuck_and_grows_on_improvement():
     cfg.evolution.mutation_strength = 0.1                     # user override becomes the new ceiling
     t._adapt_mutation(True)
     assert cfg.evolution.mutation_strength == 0.1
+
+
+def _fake_run(algorithm, gens=25, pop=6):
+    from evolution.algorithms import unknown_lineage
+    from evolution.trainer import Trainer
+    cfg = Config()
+    cfg.evolution.algorithm, cfg.evolution.population = algorithm, pop
+    t = Trainer(cfg, seed=0)
+    rng = np.random.default_rng(0)
+    for _ in range(gens):
+        snap = t.algorithm.snapshot()
+        n = t.algorithm.policy_from_snapshot(snap).n
+        t.generation_snapshots.append(snap)
+        t.generation_kept.append(None)
+        t.generation_fitness.append(rng.random(n).astype(np.float32))
+        t.generation_lineage.append(unknown_lineage(n))
+        t.generation_behaviour.append(np.zeros((n, 2), np.float32))
+        t.best_index.append(int(rng.integers(n)))
+    t.generation = gens + 1
+    return t
+
+
+def test_save_keeps_gen1_last10_full_and_best_of_the_rest(tmp_path):
+    for algorithm in ("ga", "neat", "layers"):
+        t = _fake_run(algorithm)
+        obs = np.random.default_rng(1).random((1, n_inputs_for(t.cfg)))
+        before = {g: t.best_policy_of(g).act(obs) for g in range(1, 26)}
+        full_before = t.policy_of(20).act(np.repeat(obs, 6, axis=0))
+        from evolution.trainer import Trainer
+        t2 = Trainer.load(t.save(tmp_path / f"{algorithm}.npz"))
+        full = [g for g in range(1, 26) if t2.kept_cars(g) is None]
+        assert full == [1] + list(range(16, 26)), algorithm
+        for g in range(1, 26):                                   # every generation's best still drives the same
+            assert np.allclose(t2.best_policy_of(g).act(obs), before[g]), (algorithm, g)
+        assert np.allclose(t2.policy_of(20).act(np.repeat(obs, 6, axis=0)), full_before)
+        assert t2.policy_of(5).n == 1                             # a trimmed generation: just its best
+        other = next(i for i in range(6) if i != t2.best_index[4])
+        try:
+            t2.policy_of(5, [other])
+            raise AssertionError("expected a KeyError for a car that was not saved")
+        except KeyError:
+            pass
+        assert len(t2.fitness_of(5)) == 6                         # scores of every car are still saved

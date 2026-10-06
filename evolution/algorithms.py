@@ -70,6 +70,10 @@ class Algorithm:
     def policy_from_snapshot(self, snap):
         raise NotImplementedError
 
+    def subset_snapshot(self, snap, ids):
+        """The snapshot of just these drivers (in this order), for slimmer saves."""
+        raise NotImplementedError
+
     @classmethod
     def pack_snapshots(cls, snaps: list) -> dict[str, np.ndarray]:
         raise NotImplementedError
@@ -124,6 +128,9 @@ class GeneticAlgorithm(Algorithm):
 
     def policy_from_snapshot(self, snap):
         return MLPPolicy(self.layout, snap.astype(np.float64))
+
+    def subset_snapshot(self, snap, ids):
+        return snap[np.asarray(ids, dtype=int)]
 
     @classmethod
     def pack_snapshots(cls, snaps):

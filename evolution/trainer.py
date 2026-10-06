@@ -73,6 +73,9 @@ class Trainer:
         self.generation = 1
         self.history: list[GenerationStats] = []
         self.generation_snapshots: list = []
+        # car numbers each snapshot holds (None = the whole population); saves keep only the best
+        # driver of most generations, see `prune_snapshots`
+        self.generation_kept: list[np.ndarray | None] = []
         self.generation_fitness: list[np.ndarray] = []
         self.generation_lineage: list[dict] = []
         self.generation_behaviour: list[np.ndarray] = []
@@ -139,6 +142,7 @@ class Trainer:
         stats.fitness_avg = {k: float(v.mean()) for k, v in parts.items()}
 
         self.generation_snapshots.append(self.algorithm.snapshot())
+        self.generation_kept.append(None)
         self.generation_fitness.append(fitness.astype(np.float32))
         self.generation_lineage.append({k: np.asarray(v).copy() for k, v in self.algorithm.lineage().items()})
         self.generation_behaviour.append(behaviour.astype(np.float32))
@@ -206,9 +210,22 @@ class Trainer:
             algorithm=self.algorithm.name, tracks=[o.track_name for o in outcomes], per_track=per_track)
 
     # ------------------------------------------------------------- history views
+    def kept_cars(self, generation: int) -> np.ndarray | None:
+        """Car numbers still stored for this generation (None = all of them)."""
+        return self.generation_kept[generation - 1]
+
     def policy_of(self, generation: int, ids=None):
         policy = self.algorithm.policy_from_snapshot(self.generation_snapshots[generation - 1])
-        return policy if ids is None else policy.subset(ids)
+        kept = self.kept_cars(generation)
+        if kept is None:
+            return policy if ids is None else policy.subset(ids)
+        pos = {int(c): k for k, c in enumerate(kept)}
+        ids = kept.tolist() if ids is None else [int(i) for i in ids]
+        missing = [i for i in ids if i not in pos]
+        if missing:
+            raise KeyError(f"generation {generation} only kept car{'s' if len(kept) > 1 else ''} "
+                           f"{', '.join(f'#{c}' for c in kept)} (car #{missing[0]} was not saved)")
+        return policy.subset([pos[i] for i in ids])
 
     def best_policy_of(self, generation: int):
         return self.policy_of(generation, [self.best_index[generation - 1]])
@@ -235,11 +252,27 @@ class Trainer:
         return Outcome(runs, self.cfg, track, load_track(track).length)
 
     # ---------------------------------------------------------------- save / load
+    FULL_RECENT = 10    # saves keep every driver of generation 1 and of the last 10 generations
+
+    def prune_snapshots(self) -> None:
+        """Keep the whole population only for generation 1 and the last FULL_RECENT generations;
+        for every other generation keep just its best driver (enough for replays of the best, the
+        ghost and the history). Scores, lineage and stats of every car are kept."""
+        n = len(self.generation_snapshots)
+        for g in range(2, n - self.FULL_RECENT + 1):
+            if self.generation_kept[g - 1] is not None:
+                continue
+            best = self.best_index[g - 1]
+            self.generation_snapshots[g - 1] = self.algorithm.subset_snapshot(self.generation_snapshots[g - 1], [best])
+            self.generation_kept[g - 1] = np.array([best], dtype=int)
+
     def save(self, path: str | Path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.prune_snapshots()
         alg_arrays, alg_meta = self.algorithm.state_arrays()
         snaps = self.algorithm.pack_snapshots(self.generation_snapshots)
+        kept = self.generation_kept
         lin = self.generation_lineage
         np.savez_compressed(
             path,
@@ -250,6 +283,8 @@ class Trainer:
             gen_behaviour=np.concatenate(self.generation_behaviour) if self.generation_behaviour
             else np.zeros((0, 2), np.float32),
             best_index=np.array(self.best_index, dtype=int),
+            kept_sizes=np.array([-1 if k is None else len(k) for k in kept], dtype=int),   # -1 = all cars
+            kept_ids=np.concatenate([k for k in kept if k is not None] or [np.zeros(0, int)]).astype(int),
             **{f"lin_{k}": np.concatenate([l[k] for l in lin]) if lin else np.zeros(0)
                for k in ("origin", "parent_a", "parent_b", "hue")},
             meta=json.dumps({"format": 2, "generation": self.generation, "seed": self.seed,
@@ -276,6 +311,13 @@ class Trainer:
         t.generation_snapshots = alg_cls.unpack_snapshots({k[5:]: v for k, v in d.items() if k.startswith("snap_")})
         t.algorithm.load_state({k[4:]: v for k, v in d.items() if k.startswith("alg_")}, meta.get("algorithm_state", {}))
         t.best_index = d["best_index"].tolist()
+        t.generation_kept = [None] * len(t.generation_snapshots)
+        if "kept_sizes" in d:
+            o = 0
+            for g, k in enumerate(d["kept_sizes"]):
+                if k >= 0:
+                    t.generation_kept[g] = d["kept_ids"][o:o + k].astype(int)
+                    o += int(k)
         t.generation_behaviour = split(d["gen_behaviour"])
         t.generation_fitness = split(d["gen_fitness"])
         if "lin_hue" in d and len(d["lin_hue"]):

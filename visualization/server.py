@@ -590,7 +590,13 @@ class Lab:
             index = int(np.clip(cmd.get("trackIndex", 0), 0, len(specs) - 1))
             track = track_name or specs[index]
             exact = track == specs[0] and len(specs) == 1
-            if kind == "generation":
+            kept = t.kept_cars(gen)
+            if kind == "generation" and kept is not None:
+                ids = kept.tolist()
+                labels, colors = [f"Gen {gen} · car #{c}" for c in ids], ["#4cc9ff"] * len(ids)
+                self.message = (f"Generation {gen} only kept its best driver (saves keep every driver of gen 1 "
+                                f"and the last {t.FULL_RECENT} generations) — replaying it on {track}")
+            elif kind == "generation":
                 ids = list(range(len(fit)))
                 labels, colors = [], []
                 self.message = f"Replaying all {len(ids)} drivers of generation {gen} on {track}"
@@ -600,7 +606,10 @@ class Lab:
                 labels, colors = [f"Gen {gen} · car #{ids[0]}"], ["#4cc9ff"]
                 self.message = (f"Replaying {'the best driver' if kind == 'best' else f'car #{ids[0]}'} "
                                 f"of generation {gen} on {track}")
-            policy = t.policy_of(gen) if kind == "generation" else t.policy_of(gen, ids)
+            try:
+                policy = t.policy_of(gen, ids)
+            except KeyError as e:
+                return {"ok": False, "error": f"{e.args[0]} — only the best driver of each older generation is saved"}
             duration = t.history[gen - 1].sim_time if exact else None
             rp = Replay(kind if kind != "car" else "best", policy, track, gen, labels, colors,
                         fit[ids] if exact else None, ids,

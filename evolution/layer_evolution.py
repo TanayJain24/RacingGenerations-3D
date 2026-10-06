@@ -145,6 +145,13 @@ class LayerEvolution(Algorithm):
     def policy_from_snapshot(self, snap):
         return LayeredPolicy(self._unpack(snap))
 
+    def subset_snapshot(self, snap, ids):
+        ids = np.asarray(ids, dtype=int)
+        starts = np.concatenate([[0], np.cumsum(snap["lengths"])])
+        return {"shapes": snap["shapes"][ids], "lengths": snap["lengths"][ids],
+                "weights": np.concatenate([snap["weights"][starts[i]:starts[i + 1]] for i in ids])
+                if len(ids) else np.zeros(0, np.float32)}
+
     @classmethod
     def pack_snapshots(cls, snaps):
         if not snaps:
