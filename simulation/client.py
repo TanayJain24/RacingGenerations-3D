@@ -12,6 +12,7 @@ client: the simulation is exactly as fast as the slowest side.
 from __future__ import annotations
 
 import re
+import select
 import socket
 import time
 from dataclasses import dataclass, field
@@ -71,22 +72,41 @@ class TorcsClient:
         self.gear = 1
         self.shift_wait = 0      # control steps until the brain may shift again (gear_control)
 
-    def connect(self, wait: float = 60.0) -> None:
-        """Send the identification message until the server answers ***identified***."""
+    def connect(self, wait: float = 60.0, fresh_every: float | None = None) -> None:
+        """Send the identification message until the server answers ***identified***.
+
+        fresh_every: for connections through Docker Desktop's port forwarding (host -> container):
+        after every `fresh_every` s without an answer the hello goes out from a new socket (a new
+        source port). The forwarding keeps a flow per client address, and a flow that went dead
+        (e.g. its first datagrams hit a port TORCS had not bound yet) stays dead for as long as it
+        is used. Older sockets stay open, so a late answer on one still counts.
+        """
         hello = f"{self.driver_id}(init {' '.join(str(a) for a in self.angles)})".encode()
-        self.sock.settimeout(0.02)   # retry quickly: TORCS (re)starts in ~50 ms
+        socks = [self.sock]
         deadline = time.time() + wait
-        while time.time() < deadline:
-            self.sock.sendto(hello, (self.host, self.port))
-            try:
-                data, _ = self.sock.recvfrom(4096)
-            except socket.timeout:
-                continue
-            if b"***identified***" in data:
-                self.sock.settimeout(self.timeout)
-                self.gear = 1
-                self.shift_wait = 0
-                return
+        fresh_at = time.time() + fresh_every if fresh_every else float("inf")
+        try:
+            while time.time() < deadline:
+                if time.time() >= fresh_at:
+                    socks.append(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+                    fresh_at = time.time() + fresh_every
+                socks[-1].sendto(hello, (self.host, self.port))
+                # retry quickly: TORCS (re)starts in ~50 ms
+                for s in select.select(socks, [], [], 0.02)[0]:
+                    try:
+                        data, _ = s.recvfrom(4096)
+                    except OSError:              # e.g. an ICMP "port unreachable" reported late
+                        continue
+                    if b"***identified***" in data:
+                        self.sock = s
+                        self.sock.settimeout(self.timeout)
+                        self.gear = 1
+                        self.shift_wait = 0
+                        return
+        finally:
+            for s in socks:
+                if s is not self.sock:
+                    s.close()
         raise TimeoutError(f"TORCS did not answer on {self.host}:{self.port}")
 
     def receive(self) -> dict | str:

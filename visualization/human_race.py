@@ -139,6 +139,19 @@ class HumanRace:
             raise RuntimeError(f"TORCS GUI did not reach the race on {track}:\n{r.stdout[-400:]}{r.stderr[-200:]}")
         return v.port_udp
 
+    def _connect(self, clients: list, port0: int, n: int) -> None:
+        """Identify one SCR client per car, in order (appending to `clients` as they connect)."""
+        v = self.w.viewer
+        for k in range(n):
+            if k:                            # car k's port opens once car k-1 is connected
+                v.wait_scr_port(k)
+            c = TorcsClient(port=port0 + k, timeout=10.0)
+            clients.append(c)
+            try:
+                c.connect(wait=20, fresh_every=2.0)
+            except TimeoutError as e:
+                raise TimeoutError(f"{e} (car {k + 1}): {v.scr_port_report(k)}") from None
+
     def _run(self, token: dict) -> None:
         a = self.last_args
         opponents, track, laps, ghost, cfg, aids = (a["opponents"], a["track"], a["laps"], a["ghost"],
@@ -156,25 +169,37 @@ class HumanRace:
                 self.on_start()
             clients: list[TorcsClient] = []
             try:
-                self.w._ensure_container(ghost=ghost)
-                self.w.viewer.start()
-                if token["cancel"]:
-                    return
-                say(note="TORCS is loading the track…")
                 n_ai = len(opponents)
-                port0 = self._gui_race(track, laps, 1 + n_ai)
-                if token["cancel"]:
-                    return
-                for k in range(1 + n_ai):
-                    if k:                    # car k's port opens once car k-1 is connected
-                        self.w.viewer.wait_scr_port(k)
-                    c = TorcsClient(port=port0 + k, timeout=10.0)
-                    c.connect(wait=30)
-                    clients.append(c)
+                for attempt in (1, 2):
+                    self.w._ensure_container(ghost=ghost)
+                    self.w.viewer.start()
+                    if token["cancel"]:
+                        return
+                    say(note="TORCS is loading the track…")
+                    port0 = self._gui_race(track, laps, 1 + n_ai)
+                    if token["cancel"]:
+                        return
+                    try:
+                        self._connect(clients, port0, 1 + n_ai)
+                        break
+                    except (TimeoutError, RuntimeError):
+                        for c in clients:
+                            c.close()
+                        clients.clear()
+                        if attempt == 2 or token["cancel"]:
+                            raise
+                        traceback.print_exc()
+                        # Docker Desktop's UDP forwarding into a container can get stuck on a port
+                        # (it survives dashboard restarts while the container lives): a new container
+                        # gets fresh forwarding
+                        say(note="a car could not connect to TORCS; restarting the 3D view…")
+                        self.w.viewer.stop()
                 self._drive(token, clients, opponents, track, laps, cfg, aids, say)
             except Exception as e:  # noqa: BLE001 - shown in the UI
                 traceback.print_exc()
-                say(state="error", note=f"could not run the race: {str(e)[-300:]}")
+                msg = str(e)                 # the cause is at the start, TORCS's log at the end
+                say(state="error", note="could not run the race: " +
+                    (msg if len(msg) <= 400 else f"{msg[:160]} … {msg[-240:]}"))
             finally:
                 for c in clients:
                     c.close()

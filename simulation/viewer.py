@@ -144,6 +144,18 @@ class Viewer3D:
             raise RuntimeError(f"TORCS did not open the SCR port of car {index + 1} (UDP {3001 + index}) "
                                f"within {timeout:.0f} s; TORCS log:\n{self.log(8)}")
 
+    def scr_port_report(self, index: int) -> str:
+        """For error messages: is SCR port 3001 + index bound in the container, how many datagrams
+        wait in its receive queue / were dropped (did ours arrive?), and the end of TORCS's log."""
+        row = _docker("exec", self.name, "grep", "-i", f":{3001 + index:04X} ", "/proc/net/udp",
+                      check=False, timeout=15).stdout.split()
+        if len(row) >= 13:   # sl local rem st tx:rx tr:when retrnsmt uid timeout inode ref pointer drops
+            rx = int(row[4].split(":")[1], 16)
+            sock = f"UDP {3001 + index} bound in the container, {rx} bytes queued, {row[12]} dropped"
+        else:
+            sock = f"UDP {3001 + index} not bound in the container"
+        return f"{sock}; TORCS log:\n{self.log(6)}"
+
     def screenshot(self, path: str | Path) -> Path:
         """Save a PNG of the whole virtual display (needs imagemagick in the image)."""
         path = Path(path)
