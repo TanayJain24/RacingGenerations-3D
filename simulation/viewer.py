@@ -127,6 +127,23 @@ class Viewer3D:
             raise RuntimeError(f"TORCS GUI did not reach the race on {track}:\n{r.stdout}{r.stderr}")
         return self.port_udp
 
+    def wait_scr_port(self, index: int, timeout: float = 30.0) -> None:
+        """Block until TORCS's SCR driver `index` listens on UDP 3001 + index inside the container.
+
+        TORCS opens car k's port only once car k-1's client has identified. A client that sends to
+        the published host port before that can get its UDP flow stuck in Docker Desktop's port
+        forwarding (it keeps retrying from the same source port, so the flow never expires), so
+        connect only once the port is bound, like gui_race.sh does for car 0.
+        """
+        port_hex = f"{3001 + index:04X}"
+        tries = max(1, int(timeout / 0.1))
+        r = _docker("exec", self.name, "sh", "-c",
+                    f'for i in $(seq {tries}); do grep -qi ":{port_hex} " /proc/net/udp && exit 0; '
+                    'sleep 0.1; done; exit 1', check=False, timeout=timeout + 15)
+        if r.returncode != 0:
+            raise RuntimeError(f"TORCS did not open the SCR port of car {index + 1} (UDP {3001 + index}) "
+                               f"within {timeout:.0f} s; TORCS log:\n{self.log(8)}")
+
     def screenshot(self, path: str | Path) -> Path:
         """Save a PNG of the whole virtual display (needs imagemagick in the image)."""
         path = Path(path)

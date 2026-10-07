@@ -166,6 +166,8 @@ class HumanRace:
                 if token["cancel"]:
                     return
                 for k in range(1 + n_ai):
+                    if k:                    # car k's port opens once car k-1 is connected
+                        self.w.viewer.wait_scr_port(k)
                     c = TorcsClient(port=port0 + k, timeout=10.0)
                     c.connect(wait=30)
                     clients.append(c)
