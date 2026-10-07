@@ -192,14 +192,20 @@ class HumanRace:
         sel = selectors.DefaultSelector()
         for k, c in enumerate(clients):
             sel.register(c.sock, selectors.EVENT_READ, k)
-        # countdown: hold the first answer to every car (TORCS waits for us, lock-step)
+        # countdown: hold the answer to the first car TORCS asks. TORCS asks the cars one at a time
+        # and waits for each answer (lock-step), so the others only ask once this one is answered:
+        # holding every car's first answer would make all but the last hit the SCR timeout and
+        # leave a stale answer queued on their sockets (the human's inputs a tick late all race).
         first = {}
-        while len(first) < len(clients):
-            for key, _ in sel.select(timeout=10):
-                s = clients[key.data].receive()
-                if isinstance(s, str):
-                    raise RuntimeError("TORCS ended the race before it started")
-                first[key.data] = s
+        while not first:
+            events = sel.select(timeout=10)
+            if not events:
+                raise RuntimeError("TORCS did not send the first sensor data")
+            key = events[0][0]
+            s = clients[key.data].receive()
+            if isinstance(s, str):
+                raise RuntimeError("TORCS ended the race before it started")
+            first[key.data] = s
         t0 = time.time()
         while time.time() - t0 < COUNTDOWN and not token["cancel"]:
             say(state="countdown", countdown=int(np.ceil(COUNTDOWN - (time.time() - t0))), note=None)

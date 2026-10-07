@@ -34,6 +34,7 @@ from simulation.race_config import CATEGORY, race_xml
 
 IMAGE = "evo-torcs:dev"
 ROOT = Path(__file__).resolve().parents[1]
+GUI_RACE_SH = ROOT / "docker" / "torcs" / "gui_race.sh"
 
 
 def _docker(*args: str, check: bool = True, timeout: float | None = None) -> subprocess.CompletedProcess:
@@ -82,6 +83,7 @@ class Viewer3D:
                     "-v", f"{self.shared}:/shared",
                     "-e", "GUI_AUTOSTART=0", "-e", f"GUI_W={self.width}", "-e", f"GUI_H={self.height}",
                     self.image, "gui")
+        self.sync_scripts()
         deadline = time.time() + timeout
         while time.time() < deadline:
             try:
@@ -92,6 +94,13 @@ class Viewer3D:
                 pass
             time.sleep(0.3)
         raise TimeoutError(f"noVNC did not come up on port {self.port_web}; see `docker logs {self.name}`")
+
+    def sync_scripts(self) -> None:
+        """Copy this checkout's gui_race.sh into the container: the image bakes in the version it
+        was built with (~15 min rebuild), which silently goes stale when the script changes."""
+        r = _docker("cp", str(GUI_RACE_SH), f"{self.name}:/gui_race.sh", check=False)
+        if r.returncode != 0:
+            raise RuntimeError(f"could not copy gui_race.sh into {self.name}: {r.stderr.strip()[-300:]}")
 
     def stop(self) -> None:
         _docker("rm", "-f", self.name, check=False)
