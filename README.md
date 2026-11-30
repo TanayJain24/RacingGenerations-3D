@@ -1,105 +1,129 @@
-# Evo Racing Sim
+# RacingGenerations-3D
 
-Evolutionary AI drivers in **TORCS** (The Open Racing Car Simulator), a full 3D racing simulator.
+Neural-network drivers that evolve inside **TORCS**, a real 3D racing simulator. After 912 generations
+the best one laps g-track-1 in **44.77 s** from a standing start, which beats three of TORCS's four
+hand-coded expert bots and is 0.19 s off the fastest one.
 
-Successor to [racecar-simulator](https://github.com/TanayJain24/racecar-simulator), the
-highway-env prototype where populations of neural-network drivers evolve (GA, MAP-Elites,
-NEAT, layer evolution) and a curriculum of random tracks makes them generalise.
+![The generation-912 driver in TORCS, with its sensor rays and network](docs/replay.gif)
 
-## Status: proof of concept ✅
+<sub>Generation 912, replayed from a real TORCS race. The lines are its 19 rangefinders, and the panel on the right is its network firing in real time.
+You can orbit it and follow any generation on <a href="https://etanayjain.com/projects/racing-generations">my site</a>.</sub>
 
-| Check | Result (Apple M1, 8 cores) |
+This is the sequel to **[RacingGenerations](https://github.com/TanayJain24/RacingGenerations)**, a 2D
+simulator I built first to figure out the evolution side (GA, MAP-Elites, NEAT, networks that grow and
+shrink their own layers). Once that worked I wanted to see if the same thing holds up with real car physics:
+weight transfer, grip, gears, elevation and banking.
+
+## Results
+
+g-track-1 (2 km road course), one car alone on track, standing-start lap:
+
+| Driver | Lap |
 |---|---|
-| TORCS 1.3.7 + SCR patch builds natively for arm64 in Docker | ✅ (`docker/torcs/`) |
-| Python driver completes a lap headless | ✅ g-track-1 (2.1 km) in 68.9 s race time |
-| Headless speed | ~5,600 steps/s from the Mac, ~7,200 inside the container (≈110× real time) |
-| Restart between races | 0.12 s |
-| Throughput, 6 containers in parallel | **0.28 s per full lap** → ~30 s per generation of 100 full laps |
-| Deterministic | identical lap time (68.934 s) on every run |
-| 3D view in the browser | ✅ noVNC at <http://localhost:6080/vnc.html> |
+| olethros (TORCS bot) | 44.58 s |
+| **evolved AI, gen 912** | **44.77 s** |
+| bt (TORCS bot) | 46.72 s |
+| berniw (TORCS bot) | 46.82 s |
+| evolved AI, gen 157 | 46.91 s |
+| berniw2 (TORCS bot) | 50.41 s |
+
+The bots are hand-written by people who know racing. Nobody told the AI anything except "go far, go fast,
+don't crash".
+
+It sat stuck at ~46.9 s for a long time. Four things got it moving again:
+1. **Let the network shift gears itself** (it sees rpm + current gear and gets a 4th output), instead of using my hand-written gearbox
+2. **Sector rewards.** Credit for reaching every 100 m checkpoint early, so a faster corner pays off even if the whole lap isn't a record yet
+3. **Adaptive mutation.** Smaller mutations once progress stalls, so it can fine-tune instead of thrashing
+4. A bigger population (100)
+
+![TORCS on Forza](data/screenshots/01-forza.png)
 
 ## How it works
 
 ```
- Mac (Python)                                Docker containers (arm64 Linux)
- ┌─────────────────────────┐   UDP 3001+10k  ┌───────────────────────────────┐
- │ evolution / drivers     │ ──────────────▶ │ TORCS + SCR server, headless  │ × N
- │ evoracing.torcs.client  │ ◀────────────── │ races back to back            │
- └─────────────────────────┘   sensors       └───────────────────────────────┘
+ Mac (Python: evolution + dashboard)          Docker containers (arm64 Linux), × 6
+ ┌──────────────────────────────┐    TCP     ┌───────────────────────────────────┐
+ │ GA / MAP-Elites / NEAT       │ ─────────▶ │ race worker  ──UDP──▶  TORCS + SCR │
+ │ dashboard on localhost:8000  │ ◀───────── │ (Python)     ◀──────  (headless)   │
+ └──────────────────────────────┘  results   └───────────────────────────────────┘
 ```
 
-- **SCR protocol** (`evoracing/torcs/client.py`): every 20 ms of race time TORCS sends the car's
-  sensors — 19 track-edge rangefinders (−90…90°), speed, angle to the track axis, position
-  across the track, rpm, gear, lap times, 36 opponent sensors — and waits for the action
-  (steer, accel, brake, gear, clutch). TORCS is started with a long UDP timeout, so the race
-  runs in lock-step with Python and is reproducible.
-- **Race files** (`evoracing/torcs/race_config.py`): quick race with N `scr_server` drivers on any of
-  the 38 built-in tracks (road / oval / dirt). The host rewrites `shared/torcs-k/race.xml` to
-  change track.
-- **Pool** (`evoracing/torcs/pool.py`): starts N headless containers; container k exposes host
-  UDP ports 3001+10k … 3010+10k.
+- **TORCS runs headless in Docker**, 6 containers in parallel. A race worker runs inside each container
+  and talks to TORCS over localhost UDP, so the Mac only sends one message per race. That works out to
+  ~110× real time and **about 30 s for a full generation of 100 laps**.
+- **Ghost cars.** I patched TORCS (`docker/torcs/patches/ghost_cars.sh`) so cars pass through each
+  other and all start from the same spot. That means 100 drivers can race the same lap at once in a single
+  TORCS process and every one gets identical conditions.
+- **It's deterministic.** TORCS runs in lock-step with Python, so the same driver always produces the
+  same lap time, down to the millisecond. That's what made the browser replay above possible. I re-raced
+  saved drivers and logged everything every 20 ms.
+- **What a driver sees:** 19 rangefinders to the track edge, speed, angle to the track, position
+  across the track, rpm and gear. Network is `25 → 16 → 16 → 4` (steer, throttle, brake, gear shift).
+- **The evolution core** is ported from RacingGenerations, so GA, MAP-Elites, NEAT and layer evolution all work here too.
 
-## Run it
+### The dashboard
+
+`python main.py` opens a dashboard with a live 2D/3D map of the track (rebuilt from TORCS's track files
+with elevation and banking), replays of any generation, and a car inspector. Click **Watch in 3D** and
+it starts a TORCS GUI container and streams the real 3D view to your browser through noVNC.
+
+There's also a **"Race the AI"** mode where you drive a car yourself with the keyboard, in the TORCS 3D view, against a ghost of the best evolved driver.
+
+## Getting TORCS to run on an M1
+
+- Source is [fmirus/torcs-1.3.7](https://github.com/fmirus/torcs-1.3.7) (TORCS + the SCR patch), pinned to a commit.
+- Its 2000s-era `config.guess` doesn't know what aarch64 is, so I swapped in the system one.
+- Needs `libxxf86vm-dev`, plus `-fcommon` for modern GCC.
+- The makefiles export headers as they go, so `make -j` breaks. It has to build serially (~15 min).
+- Restarting a race in place segfaults this build, and the SCR restart sometimes hung for 30 s.
+  Relaunching TORCS after every race turned out to take ~50 ms, so that's what it does now.
+
+## Running it
+
+You need Docker and Python 3.12.
 
 ```bash
-# 1. build the TORCS image (once, ~15 min)
+# build the images (once; the first one takes ~15 min)
 docker build -t evo-torcs:dev docker/torcs
+docker build -t evo-torcs:evo -f docker/torcs/Dockerfile.evo docker/torcs
 
-# 2. Python env
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-# 3. one headless TORCS + the hand-written demo driver
-.venv/bin/python -c "from evoracing.torcs import pool; pool.start(1, track='g-track-1')"
-.venv/bin/python -m scripts.drive_demo --port 3001
-
-# 4. throughput benchmark
-.venv/bin/python -m scripts.benchmark --containers 6 --laps-each 8
-
-# 5. watch in 3D (real time, 1280x720 chase cam) — starts the GUI container, picks the track,
-#    clicks through TORCS's menus and prints the URL:
-#    http://localhost:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true&view_only=true
-.venv/bin/python -m scripts.watch_3d --track forza          # several: --track g-track-1 forza a-speedway
-.venv/bin/python -m scripts.watch_3d --stop                 # remove the GUI container
+.venv/bin/python main.py                                   # train on g-track-1, dashboard on localhost:8000
+.venv/bin/python main.py --track forza --population 60
+.venv/bin/python main.py --track-mode rotate --algorithm neat
 ```
 
-From Python, any driver: `from simulation.viewer import watch; watch(lambda s, c: my_action(s), track="forza")`
-(`drive_step(sensors, client) -> Action`; returns lap times, distance, ...). `Viewer3D` gives the
-lower-level steps: `start()`, `race(track, laps) -> udp_port`, `screenshot(path)`, `stop()`.
-Each race restarts TORCS (its in-place restart segfaults); `docker/torcs/gui_race.sh` does that and
-clicks Race → Quick Race → New Race until the SCR server listens (~5-7 s). The browser tab stays
-connected across races.
+Other scripts:
 
-## Benchmark: evolved AI vs TORCS's expert bots
+```bash
+.venv/bin/python -m scripts.watch_3d --track forza          # watch a race in 3D in the browser
+.venv/bin/python -m scripts.benchmark --containers 6 --laps-each 8
+bash scripts/benchmark_bots.sh                               # lap times for TORCS's own bots
+.venv/bin/python -m pytest tests -q
+```
 
-g-track-1, car1-trb1, one car alone (`scripts/benchmark_bots.sh`). The AI's lap is from a standing
-start, so compare it with the standing-start column.
+Ctrl+C on the dashboard also removes its TORCS containers.
 
-| driver | standing-start lap | flying lap |
-|---|---|---|
-| olethros (bot) | 44.58 s | 41.41 s |
-| bt (bot) | 46.72 s | 42.69 s |
-| berniw (bot) | 46.82 s | 43.12 s |
-| **evolved AI (gen 157)** | **46.91 s** | — |
-| berniw2 (bot) | 50.41 s | 46.40 s |
+## Layout
 
-To get past the plateau, training uses: a gearbox that shifts near the 9,000 rpm limiter, adaptive
-mutation (smaller steps when stuck), a population of 100, and a sector-time reward (credit for
-reaching every 100 m checkpoint early, so a faster corner pays even if the lap isn't a record yet).
+```
+main.py            starts the dashboard
+config.py          every tunable number
+docker/torcs/      TORCS build for arm64, ghost-car patch, GUI race script
+simulation/        SCR client, container pool, race worker, track geometry, 3D viewer
+evolution/         GA, MAP-Elites, NEAT, layer evolution, trainer
+ai/                networks and the driver
+visualization/     dashboard server + frontend, "Race the AI"
+scripts/           benchmarks, demos
+data/              TORCS track files, screenshots
+```
 
-## Porting notes (what it took to build TORCS on Apple Silicon)
+## What's next
 
-- Source: [fmirus/torcs-1.3.7](https://github.com/fmirus/torcs-1.3.7) (TORCS 1.3.7 with the SCR
-  patch), pinned commit, shallow clone (~1.3 GB of track/car data).
-- The 2000s-era `config.guess` doesn't know aarch64 → replaced with the system's.
-- Needs `libxxf86vm-dev`, and `-fcommon` for modern GCC.
-- The makefiles export headers as they go, so `make -j` fails → serial `make`.
-- Restarting a race in place (`meta=1`) segfaults this build; instead each race ends and the
-  container relaunches TORCS (~50 ms), which is just as fast.
+- Train across a rotation of tracks and test on held-out ones, like the 2D version. So far the headline runs are all on g-track-1
+- Turn collisions back on and see if they learn to overtake
 
-## Next
+## License
 
-1. Port the evolution core (GA / MAP-Elites / NEAT / layer evolution) from racecar-simulator,
-   with fitness from SCR telemetry (distance raced, lap time, damage / off-track).
-2. Parallel evaluation of a generation across the container pool.
-3. Training curriculum across TORCS tracks; held-out tracks for generalisation tests.
-4. Dashboard: live telemetry, generation browser, and the 3D view of any replay.
+MIT. TORCS itself is GPL and is downloaded and built inside the Docker image, not included here.
